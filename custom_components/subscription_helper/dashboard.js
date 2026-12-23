@@ -1,5 +1,6 @@
 const fields = [
   ["name", "Naam", "text"], ["provider", "Aanbieder", "text"],
+  ["status_icon", "Icoon", "icon"],
   ["amount", "Bedrag (€)", "number"], ["billing_period", "Betaalfrequentie", "period"],
   ["payment_date", "Betaaldatum", "date"], ["end_date", "Einddatum contract", "date"],
   ["cancellation_deadline", "Uiterste opzegdatum", "date"],
@@ -9,6 +10,12 @@ const fields = [
   ["contract_length", "Contractduur", "text"], ["notes", "Notitie", "textarea"],
   ["auto_renew", "Automatisch verlengen", "checkbox"]
 ];
+const iconSuggestions = {
+  "mdi:play-circle-outline": "Video", "mdi:music": "Muziek", "mdi:cloud-outline": "Cloud",
+  "mdi:shield-check-outline": "Verzekering", "mdi:cellphone": "Telefonie",
+  "mdi:lightning-bolt-outline": "Energie", "mdi:dumbbell": "Sport",
+  "mdi:gamepad-variant-outline": "Gaming", "mdi:newspaper-variant-outline": "Nieuws"
+};
 const periods = {none: "Geen", weekly: "Wekelijks", monthly: "Maandelijks", quarterly: "Per kwartaal",
   semiannual: "Halfjaarlijks", yearly: "Jaarlijks"};
 const monthlyFactors = {weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, semiannual: 1 / 6, yearly: 1 / 12};
@@ -80,6 +87,8 @@ class MySubscriptionsPanel extends HTMLElement {
         th, td { padding:12px 16px; border-top:1px solid var(--divider-color); }
         th { font-size:12px; color:var(--secondary-text-color); white-space:nowrap; }
         td:first-child { min-width:125px; overflow-wrap:anywhere; }
+        .subscription-name { display:flex; align-items:center; gap:8px; }
+        .subscription-name ha-icon { flex:none; --mdc-icon-size:20px; }
         td small { display:block; margin-top:4px; }
         .empty, .error { padding:16px; }
         .error { color:var(--error-color,#b00020); }
@@ -109,7 +118,7 @@ class MySubscriptionsPanel extends HTMLElement {
           ${visible.length ? `<div class="scroll"><table><thead><tr><th>Abonnement</th><th>Bedrag</th>
             <th>Volgende betaling</th><th>Opzegdeadline</th><th>Status</th><th></th></tr></thead>
             <tbody>${visible.map((record) => `<tr>
-              <td><strong>${escape(record.name)}</strong><small>${escape(record.provider || record.category)}</small></td>
+              <td><div class="subscription-name">${record.status_icon ? `<ha-icon icon="${escape(record.status_icon)}" aria-hidden="true"></ha-icon>` : ""}<strong>${escape(record.name)}</strong></div><small>${escape(record.provider || record.category)}</small></td>
               <td>${record.amount === null ? "—" : money.format(Number(record.amount))}
                 <small>${periods[record.billing_period]}</small></td>
               <td>${showDate(record.next_payment_date)}</td>
@@ -135,6 +144,11 @@ class MySubscriptionsPanel extends HTMLElement {
       <form><div class="fields">${fields.map(([name, label, type]) => {
         if (type === "period") return `<label>${label}<select name="${name}">${Object.entries(periods).map(
           ([key, text]) => `<option value="${key}">${text}</option>`).join("")}</select></label>`;
+        if (type === "icon") return `<label>${label}<input name="${name}" type="text"
+          list="subscription-icons" placeholder="mdi:music" pattern="mdi:[a-z0-9]+(?:-[a-z0-9]+)*"
+          title="Kies een icoon of vul een mdi-naam in, bijvoorbeeld mdi:music">
+          <datalist id="subscription-icons">${Object.entries(iconSuggestions).map(
+            ([icon, description]) => `<option value="${icon}" label="${description}"></option>`).join("")}</datalist></label>`;
         if (type === "textarea") return `<label>${label}<textarea name="${name}" rows="2"></textarea></label>`;
         if (type === "checkbox") return `<label class="check"><input name="${name}" type="checkbox">${label}</label>`;
         return `<label>${label}<input name="${name}" type="${type}" ${name === "name" ? "required autofocus" : ""}

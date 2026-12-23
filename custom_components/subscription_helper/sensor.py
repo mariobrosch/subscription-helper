@@ -19,6 +19,7 @@ from .const import (
     CONF_PAYMENT_METHOD,
     CONF_PROVIDER,
     CONF_RENEWAL_PERIOD,
+    CONF_STATUS_ICON,
     CONF_SUBSCRIPTION_NAME,
     DOMAIN,
     EXPIRING_SOON_DAYS,
@@ -101,7 +102,6 @@ class SubscriptionStatusSensor(SensorEntity):
 
     _attr_has_entity_name = True
     _attr_translation_key = "status"
-    _attr_icon = "mdi:information"
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["active", "expiring_soon", "expired"]
 
@@ -114,6 +114,11 @@ class SubscriptionStatusSensor(SensorEntity):
             "name": name,
         }
         self._update_state()
+
+    @property
+    def icon(self) -> str:
+        """Suggest an icon without changing any entity registry override."""
+        return self._config_entry.options.get(CONF_STATUS_ICON) or "mdi:information"
 
     @callback
     def _update_state(self) -> None:

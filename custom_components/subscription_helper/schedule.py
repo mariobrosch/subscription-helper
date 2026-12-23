@@ -3,12 +3,15 @@
 from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
+import re
 from urllib.parse import urlsplit
+
+from .const import CONF_STATUS_ICON
 
 PERIOD_MONTHS = {"none": 0, "monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}
 PERIODS = {"weekly", *PERIOD_MONTHS}
 TEXT_FIELDS = ("name", "category", "management_url", "notes", "provider",
-               "payment_method", "account_number", "contract_length")
+               "payment_method", "account_number", "contract_length", CONF_STATUS_ICON)
 DATE_FIELDS = ("payment_date", "end_date", "cancellation_deadline")
 FIELDS = {*TEXT_FIELDS, *DATE_FIELDS, "amount", "billing_period", "auto_renew",
           "cancellation_notice_days", "archived"}
@@ -19,6 +22,9 @@ def validate(values):
               for field in TEXT_FIELDS}
     if not record["name"]:
         raise ValueError("name_required")
+    icon = record[CONF_STATUS_ICON]
+    if icon and not re.fullmatch(r"mdi:[a-z0-9]+(?:-[a-z0-9]+)*", icon):
+        raise ValueError("invalid_icon")
     for field in DATE_FIELDS:
         value = values.get(field)
         record[field] = date.fromisoformat(value).isoformat() if value else None
