@@ -107,7 +107,7 @@ async def async_setup_dashboard(hass):
     await panel_custom.async_register_panel(
         hass, frontend_url_path="my-subscriptions", webcomponent_name="my-subscriptions-panel",
         sidebar_title="My Subscriptions", sidebar_icon="mdi:calendar-check-outline",
-        module_url=f"/{DOMAIN}/dashboard.js?v=2.0.3", require_admin=True,
+        module_url=f"/{DOMAIN}/dashboard.js?v=2.0.4", require_admin=True,
     )
     await hass.data[calendar.DATA_COMPONENT].async_add_entities([SubscriptionCalendar(dashboard)])
     for command in (ws_list, ws_save, ws_delete):
