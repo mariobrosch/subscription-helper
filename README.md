@@ -52,7 +52,7 @@ Open **Mijn abonnementen** in the sidebar to add, edit, archive or remove subscr
 
 For a fresh installation, add **Subscription Helper** once under **Settings** → **Devices & Services** → **Add Integration**. Then use **Mijn abonnementen** → **Abonnement toevoegen** for additional subscriptions. Only the name is required.
 
-Existing installations can open **Mijn abonnementen** after updating and restarting.
+Existing installations can open **My Subscriptions** after updating and restarting. The dashboard and sidebar title follow your Home Assistant profile language. The interface is available in English and Dutch, with English used for other languages.
 
 ## Usage
 

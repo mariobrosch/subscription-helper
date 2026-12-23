@@ -5,7 +5,7 @@ from pathlib import Path
 
 import voluptuous as vol
 
-from homeassistant.components import calendar, panel_custom, persistent_notification, websocket_api
+from homeassistant.components import calendar, frontend, panel_custom, persistent_notification, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -100,11 +100,13 @@ async def async_setup_dashboard(hass):
     dashboard = hass.data[DASHBOARD] = Dashboard(hass)
     dashboard.sent = await dashboard.store.async_load() or {}
     await hass.http.async_register_static_paths([
-        StaticPathConfig(f"/{DOMAIN}/dashboard.js", str(Path(__file__).with_name("dashboard.js")), False)
+        StaticPathConfig(f"/{DOMAIN}/{name}", str(Path(__file__).with_name(name)), False)
+        for name in ("dashboard.js", "dashboard-i18n.js", "sidebar.js")
     ])
+    frontend.add_extra_js_url(hass, f"/{DOMAIN}/sidebar.js")
     await panel_custom.async_register_panel(
         hass, frontend_url_path="my-subscriptions", webcomponent_name="my-subscriptions-panel",
-        sidebar_title="Mijn abonnementen", sidebar_icon="mdi:calendar-check-outline",
+        sidebar_title="My Subscriptions", sidebar_icon="mdi:calendar-check-outline",
         module_url=f"/{DOMAIN}/dashboard.js?v=2.0.3", require_admin=True,
     )
     await hass.data[calendar.DATA_COMPONENT].async_add_entities([SubscriptionCalendar(dashboard)])
