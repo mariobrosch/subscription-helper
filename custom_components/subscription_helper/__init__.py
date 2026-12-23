@@ -18,6 +18,8 @@ from .dashboard import async_setup_dashboard, async_refresh_dashboard
 
 _LOGGER = logging.getLogger(__name__)
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 PLATFORMS = [Platform.SENSOR]
 
 SERVICE_UPDATE_OPTIONS = "update_options"
