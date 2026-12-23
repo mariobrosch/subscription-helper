@@ -23,7 +23,7 @@ After installation via HACS:
 1. Go to **Settings** → **Devices & Services**
 2. Click **+ Add Integration**
 3. Search for **Subscription Helper**
-4. Fill in your subscription details
+4. Open **Mijn abonnementen** in the sidebar to manage subscriptions, see upcoming payments and track cancellation deadlines.
 
 ## Automation Examples
 

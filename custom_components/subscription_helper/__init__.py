@@ -14,6 +14,7 @@ from homeassistant.helpers import entity_registry as er
 import homeassistant.helpers.config_validation as cv
 
 from .const import DOMAIN
+from .dashboard import async_setup_dashboard, async_refresh_dashboard
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 
         # Update the config entry
         hass.config_entries.async_update_entry(config_entry, options=new_options)
-        _LOGGER.info("Updated options for %s: %s", config_entry.title, new_options)
+        _LOGGER.debug("Updated subscription entry %s", config_entry.entry_id)
 
     hass.services.async_register(
         DOMAIN,
@@ -98,7 +99,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         schema=SERVICE_UPDATE_OPTIONS_SCHEMA,
     )
 
+    await async_setup_dashboard(hass)
     return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Upgrade the existing record in place and preserve its entity identities."""
+    if entry.version == 1:
+        options = dict(entry.options)
+        options.setdefault("archived", False)
+        hass.config_entries.async_update_entry(entry, options=options, version=2)
+    return entry.version == 2
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -111,6 +122,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def config_entry_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Update listener, called when the config entry options are changed."""
     await hass.config_entries.async_reload(entry.entry_id)
+    await async_refresh_dashboard(hass)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

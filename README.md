@@ -6,6 +6,16 @@ A helpful Home Assistant integration to manage and track all your subscriptions 
 
 For many contracts or subscription auto renewal is done, so this can also being set as a property so you can create an automation to update the end date when a subscription is ended. See example below.
 
+## Version 2.0
+
+Version 2.0 requires Home Assistant 2026.12 or later. Update the existing integration through HACS and restart Home Assistant. Existing subscriptions are upgraded in place. Their entity IDs, sensor states and the `subscription_helper.update_options` action are preserved. Restore a pre-upgrade Home Assistant backup if you need to downgrade to 1.x.
+
+Open **Mijn abonnementen** in the sidebar to add, edit, archive or remove subscriptions. Previous helper entries are now managed by the integration. Archiving hides a subscription from the active dashboard, calendar and reminders. Existing sensors remain available to automations.
+
+- The shared **Subscriptions** calendar shows payments and cancellation deadlines.
+- Payments use a separate payment date. For automatic renewals, payment dates recur on the original day of the month, adjusted to fit shorter months. Legacy end dates stay separate and are not copied to the payment date.
+- When a cancellation deadline is not entered, the dashboard derives it from the contract end date and notice period where both are available. Home Assistant creates a persistent notification seven days before that deadline. If Home Assistant was offline, it can still create the notification through the deadline.
+
 ## Features
 
 - ✅ **Multiple subscriptions**: Add unlimited subscriptions
@@ -40,19 +50,9 @@ For many contracts or subscription auto renewal is done, so this can also being 
 
 ## Configuration
 
-1. Go to **Settings** → **Devices & Services**
-2. Click **+ Add Integration** (or go to **Helper**-tab and click **Add Helper**)
-3. Search for **Subscription Helper**
-4. Fill in the details:
-   - **Subscription name**: Name of your subscription (e.g., Netflix, Spotify)
-   - **Monthly cost** (optional): Cost per period
-   - **End date** (optional): When does this subscription expire?
-   - **Renewal period**: None, Monthly, or Yearly
-   - **Provider** (optional): Company providing the service
-   - **Cancellation period** (optional): Days notice needed to cancel
-   - **Payment method** (optional): How you pay
-   - **Account number** (optional): Contract or account number
-   - **Notes** (optional): Additional information (multiline support)
+For a fresh installation, add **Subscription Helper** once under **Settings** → **Devices & Services** → **Add Integration**. Then use **Mijn abonnementen** → **Abonnement toevoegen** for additional subscriptions. Only the name is required.
+
+Existing installations can open **Mijn abonnementen** after updating and restarting.
 
 ## Usage
 

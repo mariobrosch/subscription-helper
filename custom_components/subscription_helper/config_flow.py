@@ -94,8 +94,14 @@ OPTIONS_FLOW: dict[str, SchemaFlowFormStep | SchemaFlowMenuStep] = {
 class ConfigFlowHandler(SchemaConfigFlowHandler, domain=DOMAIN):
     """Handle a config or options flow for Subscription Helper."""
 
+    VERSION = 2
+
     config_flow = CONFIG_FLOW
     options_flow = OPTIONS_FLOW
+
+    async def async_step_dashboard(self, options: dict[str, Any]):
+        """Create an entry from the administrator-only dashboard command."""
+        return self.async_create_entry(options)
 
     def async_config_entry_title(self, options: Mapping[str, Any]) -> str:
         """Return config entry title."""
