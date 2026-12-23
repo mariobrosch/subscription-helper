@@ -5,7 +5,8 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
-PERIODS = {"none": 0, "monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}
+PERIOD_MONTHS = {"none": 0, "monthly": 1, "quarterly": 3, "semiannual": 6, "yearly": 12}
+PERIODS = {"weekly", *PERIOD_MONTHS}
 TEXT_FIELDS = ("name", "category", "management_url", "notes", "provider",
                "payment_method", "account_number", "contract_length")
 DATE_FIELDS = ("payment_date", "end_date", "cancellation_deadline")
@@ -68,7 +69,14 @@ def payments(record, first, last):
     if not record["payment_date"]:
         return
     anchor = date.fromisoformat(record["payment_date"])
-    interval = PERIODS[record["billing_period"]] if record["auto_renew"] else 0
+    period = record["billing_period"] if record["auto_renew"] else "none"
+    if period == "weekly":
+        days_until_start = max(0, (first - anchor).days)
+        first_offset = ((days_until_start + 6) // 7) * 7
+        for offset in range(first_offset, (last - anchor).days + 1, 7):
+            yield anchor + timedelta(days=offset)
+        return
+    interval = PERIOD_MONTHS[period]
     if not interval:
         if first <= anchor <= last:
             yield anchor

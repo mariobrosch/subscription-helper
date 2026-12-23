@@ -13,7 +13,7 @@ Version 2.0 requires Home Assistant 2026.12 or later. Update the existing integr
 Open **Mijn abonnementen** in the sidebar to add, edit, archive or remove subscriptions. Previous helper entries are now managed by the integration. Archiving hides a subscription from the active dashboard, calendar and reminders. Existing sensors remain available to automations.
 
 - The shared **Subscriptions** calendar shows payments and cancellation deadlines.
-- Payments use a separate payment date. For automatic renewals, payment dates recur on the original day of the month, adjusted to fit shorter months. Legacy end dates stay separate and are not copied to the payment date.
+- Payments use a separate payment date. For automatic renewals, payment dates recur on the original day of the month, adjusted to fit shorter months. Weekly payments repeat every seven days and count as 52 payments per year in the monthly estimate. Legacy end dates stay separate and are not copied to the payment date.
 - When a cancellation deadline is not entered, the dashboard derives it from the contract end date and notice period where both are available. Home Assistant creates a persistent notification seven days before that deadline. If Home Assistant was offline, it can still create the notification through the deadline.
 
 ## Features
@@ -21,7 +21,7 @@ Open **Mijn abonnementen** in the sidebar to add, edit, archive or remove subscr
 - ✅ **Multiple subscriptions**: Add unlimited subscriptions
 - 📅 **End date tracking**: Keep track of when subscriptions expire
 - 💰 **Cost tracking**: Store costs per period per subscription
-- 🔄 **Auto-renewal support**: Support for monthly/yearly renewal
+- 🔄 **Auto-renewal support**: Support for weekly, monthly and yearly renewal
 - 🔔 **Status sensor**: "Active", "Expiring soon" (7 days), "Expired"
 - 📊 **Days remaining sensor**: Exact countdown to end date
 - 📝 **Extra fields**: Provider, cancellation period, payment method, account number, notes
@@ -94,7 +94,7 @@ You can identify the subscription using **either** parameter:
 - `subscription_name`: Change the subscription name
 - `cost`: Update cost per period
 - `end_date`: Set a new end date (format: `YYYY-MM-DD`)
-- `renewal_period`: Change renewal period (`none`, `monthly`, or `yearly`)
+- `renewal_period`: Change renewal period (`none`, `weekly`, `monthly`, or `yearly`)
 - `provider`: Update provider name
 - `cancellation_period`: Change cancellation period in days
 - `payment_method`: Update payment method
@@ -163,7 +163,9 @@ automation:
             {% set entity = trigger.to_state.entity_id %}
             {% set current_end = state_attr(entity, 'end_date') %}
             {% set renewal = state_attr(entity, 'renewal_period') %}
-            {% if renewal == 'monthly' %}
+            {% if renewal == 'weekly' %}
+              {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=7)).strftime('%Y-%m-%d') }}
+            {% elif renewal == 'monthly' %}
               {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=30)).strftime('%Y-%m-%d') }}
             {% elif renewal == 'yearly' %}
               {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=365)).strftime('%Y-%m-%d') }}
@@ -209,7 +211,9 @@ automation:
             {% set entity = trigger.to_state.entity_id %}
             {% set current_end = state_attr(entity, 'end_date') %}
             {% set renewal = state_attr(entity, 'renewal_period') %}
-            {% if renewal == 'monthly' %}
+            {% if renewal == 'weekly' %}
+              {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=7)).strftime('%Y-%m-%d') }}
+            {% elif renewal == 'monthly' %}
               {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=30)).strftime('%Y-%m-%d') }}
             {% elif renewal == 'yearly' %}
               {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=365)).strftime('%Y-%m-%d') }}
@@ -262,7 +266,9 @@ automation:
                 end_date: >
                   {% set current_end = state_attr(repeat.item, 'end_date') %}
                   {% set renewal = state_attr(repeat.item, 'renewal_period') %}
-                  {% if renewal == 'monthly' %}
+                  {% if renewal == 'weekly' %}
+                    {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=7)).strftime('%Y-%m-%d') }}
+                  {% elif renewal == 'monthly' %}
                     {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=30)).strftime('%Y-%m-%d') }}
                   {% elif renewal == 'yearly' %}
                     {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=365)).strftime('%Y-%m-%d') }}

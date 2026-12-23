@@ -22,5 +22,6 @@ EXPIRING_SOON_DAYS = 7
 
 # Renewal period options
 RENEWAL_NONE = "none"
+RENEWAL_WEEKLY = "weekly"
 RENEWAL_MONTHLY = "monthly"
 RENEWAL_YEARLY = "yearly"

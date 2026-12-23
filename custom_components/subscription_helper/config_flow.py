@@ -29,6 +29,7 @@ from .const import (
     DOMAIN,
     RENEWAL_MONTHLY,
     RENEWAL_NONE,
+    RENEWAL_WEEKLY,
     RENEWAL_YEARLY,
 )
 
@@ -48,6 +49,7 @@ OPTIONS_SCHEMA = vol.Schema(
             selector.SelectSelectorConfig(
                 options=[
                     selector.SelectOptionDict(value=RENEWAL_NONE, label="No renewal"),
+                    selector.SelectOptionDict(value=RENEWAL_WEEKLY, label="Weekly"),
                     selector.SelectOptionDict(value=RENEWAL_MONTHLY, label="Monthly"),
                     selector.SelectOptionDict(value=RENEWAL_YEARLY, label="Yearly"),
                 ],

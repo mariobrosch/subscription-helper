@@ -29,7 +29,7 @@ SERVICE_UPDATE_OPTIONS_SCHEMA = vol.Schema(
         vol.Optional("entity_id"): cv.entity_id,
         vol.Optional("end_date"): cv.date,
         vol.Optional("cost"): vol.Coerce(float),
-        vol.Optional("renewal_period"): vol.In(["none", "monthly", "yearly"]),
+        vol.Optional("renewal_period"): vol.In(["none", "weekly", "monthly", "yearly"]),
         vol.Optional("provider"): cv.string,
         vol.Optional("cancellation_period"): vol.Coerce(int),
         vol.Optional("payment_method"): cv.string,

@@ -10,7 +10,7 @@ Track and manage all your subscriptions in Home Assistant!
 - ✅ **Multiple subscriptions**: Add unlimited subscriptions
 - 📅 **End date tracking**: Keep track of when subscriptions expire
 - 💰 **Cost tracking**: Store costs per period per subscription
-- 🔄 **Auto-renewal support**: Support for monthly/yearly renewal
+- 🔄 **Auto-renewal support**: Support for weekly, monthly and yearly renewal
 - 🔔 **Status sensor**: "Active", "Expiring soon" (7 days), "Expired"
 - 📊 **Days remaining sensor**: Exact countdown to end date
 - 📝 **Extra fields**: Provider, cancellation period, payment method, account number, notes

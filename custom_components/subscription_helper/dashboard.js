@@ -9,9 +9,9 @@ const fields = [
   ["contract_length", "Contractduur", "text"], ["notes", "Notitie", "textarea"],
   ["auto_renew", "Automatisch verlengen", "checkbox"]
 ];
-const periods = {none: "Geen", monthly: "Maandelijks", quarterly: "Per kwartaal",
+const periods = {none: "Geen", weekly: "Wekelijks", monthly: "Maandelijks", quarterly: "Per kwartaal",
   semiannual: "Halfjaarlijks", yearly: "Jaarlijks"};
-const periodMonths = {monthly: 1, quarterly: 3, semiannual: 6, yearly: 12};
+const monthlyFactors = {weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, semiannual: 1 / 6, yearly: 1 / 12};
 const statuses = {active: "Actief", cancellation_due: "Opzegdeadline nabij",
   expired: "Verlopen", archived: "Gearchiveerd"};
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g,
@@ -49,8 +49,8 @@ class MySubscriptionsPanel extends HTMLElement {
   render() {
     const active = this.records.filter((record) => !record.archived && record.status !== "expired");
     const monthly = active.reduce((sum, record) => {
-      const months = periodMonths[record.billing_period];
-      return months && record.amount !== null ? sum + Number(record.amount) / months : sum;
+      const factor = monthlyFactors[record.billing_period];
+      return factor && record.amount !== null ? sum + Number(record.amount) * factor : sum;
     }, 0);
     const payments = active.filter((record) => record.next_payment_date)
       .sort((left, right) => left.next_payment_date.localeCompare(right.next_payment_date));

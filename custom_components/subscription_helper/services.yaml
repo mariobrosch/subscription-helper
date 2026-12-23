@@ -36,6 +36,8 @@ update_options:
           options:
             - label: "None"
               value: "none"
+            - label: "Weekly"
+              value: "weekly"
             - label: "Monthly"
               value: "monthly"
             - label: "Yearly"
