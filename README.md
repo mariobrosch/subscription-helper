@@ -65,7 +65,7 @@ Two sensors are created for each subscription:
 
 ### Attributes
 
-The status sensor contains all extra information as attributes:
+The status sensor exposes the following attributes:
 
 - `end_date`
 - `cost`
@@ -73,8 +73,8 @@ The status sensor contains all extra information as attributes:
 - `provider`
 - `cancellation_period`
 - `payment_method`
-- `account_number`
-- `notes`
+
+Account or contract numbers and notes remain available in the subscription editor.
 
 ## Services
 

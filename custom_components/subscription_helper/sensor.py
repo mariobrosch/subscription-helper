@@ -11,11 +11,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import (
-    CONF_ACCOUNT_NUMBER,
     CONF_CANCELLATION_PERIOD,
     CONF_COST,
     CONF_END_DATE,
-    CONF_NOTES,
     CONF_PAYMENT_METHOD,
     CONF_PROVIDER,
     CONF_RENEWAL_PERIOD,
@@ -158,12 +156,6 @@ class SubscriptionStatusSensor(SensorEntity):
         payment_method = self._config_entry.options.get(
             CONF_PAYMENT_METHOD, self._config_entry.data.get(CONF_PAYMENT_METHOD)
         )
-        account_number = self._config_entry.options.get(
-            CONF_ACCOUNT_NUMBER, self._config_entry.data.get(CONF_ACCOUNT_NUMBER)
-        )
-        notes = self._config_entry.options.get(
-            CONF_NOTES, self._config_entry.data.get(CONF_NOTES)
-        )
 
         self._attr_extra_state_attributes = {}
         if end_date_str:
@@ -180,10 +172,6 @@ class SubscriptionStatusSensor(SensorEntity):
             )
         if payment_method:
             self._attr_extra_state_attributes["payment_method"] = payment_method
-        if account_number:
-            self._attr_extra_state_attributes["account_number"] = account_number
-        if notes:
-            self._attr_extra_state_attributes["notes"] = notes
 
     async def async_added_to_hass(self) -> None:
         """Handle entity added to hass."""
