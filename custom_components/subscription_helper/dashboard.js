@@ -17,23 +17,98 @@ const iconSuggestions = {
 const monthlyFactors = {weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, semiannual: 1 / 6, yearly: 1 / 12};
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g,
   (character) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[character]);
+const columnTypes = {
+  name: "name", amount: "amount", next_payment_date: "date",
+  effective_cancellation_deadline: "date", status: "status",
+  provider: "text", category: "text", billing_period: "period",
+  payment_date: "date", end_date: "date", cancellation_notice_days: "number",
+  payment_method: "text", contract_length: "text",
+};
+const columnKeys = Object.keys(columnTypes);
+const defaultColumns = columnKeys.slice(0, 5);
+const defaultSort = {column: "next_payment_date", descending: false};
+
+function normalizeColumns(saved) {
+  const order = Array.isArray(saved?.order) ? saved.order : columnKeys;
+  const visible = Array.isArray(saved?.visible) ? saved.visible : defaultColumns;
+  const columns = [...new Set([...order, ...columnKeys].filter((key) => columnKeys.includes(key)))];
+  const shown = columns.filter((key) => visible.includes(key));
+  const selected = shown.length ? shown : defaultColumns;
+  const sort = selected.includes(saved?.sort?.column) ? saved.sort
+    : selected.includes(defaultSort.column) ? defaultSort : {column: selected[0], descending: false};
+  return {order: columns, visible: selected, sort};
+}
+
 class MySubscriptionsPanel extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({mode: "open"});
     this.records = [];
     this.showArchived = false;
+    this.columns = normalizeColumns();
   }
 
   set hass(hass) {
     this.client = hass;
     const locale = subscriptionLocale(hass);
-    if (locale === this.locale) return;
+    const key = `subscription-helper:table:${hass.user?.id || "default"}`;
     const firstRender = this.locale === undefined;
+    if (key !== this.preferenceKey) {
+      this.preferenceKey = key;
+      try {
+        this.columns = normalizeColumns(JSON.parse(localStorage.getItem(key)));
+      } catch {
+        this.columns = normalizeColumns();
+      }
+    } else if (locale === this.locale) {
+      return;
+    }
     this.locale = locale;
     this.text = subscriptionTranslations(locale);
     this.render();
     if (firstRender) this.load();
+  }
+
+  updateColumns(values, focusSelector) {
+    this.columns = normalizeColumns(values);
+    try {
+      localStorage.setItem(this.preferenceKey, JSON.stringify(this.columns));
+    } catch {
+      // The current layout still works if browser storage is unavailable.
+    }
+    this.render();
+    if (focusSelector) this.shadowRoot.querySelector(focusSelector)?.focus();
+  }
+
+  columnLabel(key) {
+    const t = this.text;
+    return {
+      name: t.subscription, amount: t.amountHeading, next_payment_date: t.nextPayment,
+      effective_cancellation_deadline: t.deadline, status: t.statusHeading,
+    }[key] || t.fields[key];
+  }
+
+  columnValue(record, key) {
+    const value = record[key];
+    switch (columnTypes[key]) {
+      case "amount":
+      case "number": return value == null || value === "" ? null : Number(value);
+      case "period": return this.text.periods[value];
+      case "status": return this.text.statuses[value];
+      default: return value;
+    }
+  }
+
+  renderCell(record, key, money, showDate) {
+    const value = this.columnValue(record, key);
+    switch (columnTypes[key]) {
+      case "name":
+        return `<div class="subscription-name">${record.status_icon ? `<ha-icon icon="${escape(record.status_icon)}" aria-hidden="true"></ha-icon>` : ""}<strong>${escape(value)}</strong></div><small>${escape(record.provider || record.category)}</small>`;
+      case "amount":
+        return `${value == null ? "—" : money.format(value)}<small>${escape(this.text.periods[record.billing_period])}</small>`;
+      case "date": return showDate(value);
+      default: return escape(value == null || value === "" ? "—" : value);
+    }
   }
 
   async load() {
@@ -60,9 +135,19 @@ class MySubscriptionsPanel extends HTMLElement {
     }, 0);
     const payments = active.filter((record) => record.next_payment_date)
       .sort((left, right) => left.next_payment_date.localeCompare(right.next_payment_date));
+    const settingsOpen = this.shadowRoot.querySelector("details[data-columns]")?.open;
+    const {order, visible: columns, sort} = this.columns;
+    const collator = new Intl.Collator(this.locale, {numeric: true});
     const visible = this.records.filter((record) => this.showArchived || !record.archived)
-      .sort((left, right) => (left.next_payment_date || "9999").localeCompare(right.next_payment_date || "9999")
-        || left.name.localeCompare(right.name, this.locale));
+      .sort((left, right) => {
+        const a = this.columnValue(left, sort.column);
+        const b = this.columnValue(right, sort.column);
+        const emptyA = a == null || a === "";
+        const emptyB = b == null || b === "";
+        if (emptyA !== emptyB) return emptyA ? 1 : -1;
+        const result = emptyA ? 0 : typeof a === "number" ? a - b : collator.compare(a, b);
+        return (sort.descending ? -result : result) || collator.compare(left.name, right.name);
+      });
     this.shadowRoot.innerHTML = `
       <style>
         :host { display:block; min-height:100%; color:var(--primary-text-color); background:var(--primary-background-color);
@@ -81,6 +166,14 @@ class MySubscriptionsPanel extends HTMLElement {
         .stats strong { font-size:21px; overflow-wrap:anywhere; }
         small, .secondary { color:var(--secondary-text-color); }
         .list-title { padding:16px; }
+        .table-tools { display:flex; flex-wrap:wrap; align-items:center; gap:16px; }
+        details[data-columns] { padding:8px 12px; border:1px solid var(--divider-color); border-radius:10px; }
+        details summary { cursor:pointer; font-weight:600; }
+        .column-settings { display:grid; gap:6px; margin-top:10px; }
+        .column-setting { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+        .column-setting button { padding:4px 8px; }
+        th button { background:none; border:0; border-radius:4px; padding:2px; text-align:left; }
+        th button:hover { color:var(--primary-color); }
         .scroll { overflow:auto; }
         table { border-collapse:collapse; width:100%; text-align:left; }
         th, td { padding:12px 16px; border-top:1px solid var(--divider-color); }
@@ -111,18 +204,33 @@ class MySubscriptionsPanel extends HTMLElement {
             <small>${escape(payments[0]?.name)}</small></article>
         </div>
         <section class="list">
-          <div class="list-title"><h2>${escape(t.subscriptions)}</h2><label class="check">
-            <input data-archived type="checkbox" ${this.showArchived ? "checked" : ""}> ${escape(t.showArchive)}</label></div>
+          <div class="list-title"><h2>${escape(t.subscriptions)}</h2><div class="table-tools"><label class="check">
+            <input data-archived type="checkbox" ${this.showArchived ? "checked" : ""}> ${escape(t.showArchive)}</label>
+            <details data-columns ${settingsOpen ? "open" : ""}>
+              <summary>${escape(t.columns)}</summary>
+              <div class="column-settings">
+                ${order.map((key, index) => {
+                  const checked = columns.includes(key);
+                  const label = escape(this.columnLabel(key));
+                  return `<div class="column-setting"><label class="check"><input type="checkbox" data-column="${key}"
+                    ${checked ? "checked" : ""} ${checked && columns.length === 1 ? "disabled" : ""}> ${label}</label>
+                    <div><button data-move="up" data-key="${key}" aria-label="${escape(t.moveUp)}: ${label}" ${index === 0 ? "disabled" : ""}>↑</button>
+                    <button data-move="down" data-key="${key}" aria-label="${escape(t.moveDown)}: ${label}" ${index === order.length - 1 ? "disabled" : ""}>↓</button></div></div>`;
+                }).join("")}
+                <button data-reset-columns>${escape(t.resetColumns)}</button>
+              </div>
+            </details></div></div>
           ${this.loadFailed ? `<p class="error" role="alert">${escape(t.loadError)}</p>` : ""}
-          ${visible.length ? `<div class="scroll"><table><thead><tr><th>${escape(t.subscription)}</th><th>${escape(t.amountHeading)}</th>
-            <th>${escape(t.nextPayment)}</th><th>${escape(t.deadline)}</th><th>${escape(t.statusHeading)}</th><th></th></tr></thead>
+          ${visible.length ? `<div class="scroll"><table><thead><tr>
+            ${columns.map((key) => {
+              const sorted = sort.column === key;
+              const direction = sort.descending ? "descending" : "ascending";
+              return `<th scope="col" ${sorted ? `aria-sort="${direction}"` : ""}><button data-sort="${key}">
+                ${escape(this.columnLabel(key))}${sorted ? ` <span aria-hidden="true">${sort.descending ? "↓" : "↑"}</span>` : ""}</button></th>`;
+            }).join("")}<th></th></tr></thead>
             <tbody>${visible.map((record) => `<tr>
-              <td><div class="subscription-name">${record.status_icon ? `<ha-icon icon="${escape(record.status_icon)}" aria-hidden="true"></ha-icon>` : ""}<strong>${escape(record.name)}</strong></div><small>${escape(record.provider || record.category)}</small></td>
-              <td>${record.amount === null ? "—" : money.format(Number(record.amount))}
-                <small>${escape(t.periods[record.billing_period])}</small></td>
-              <td>${showDate(record.next_payment_date)}</td>
-              <td>${showDate(record.effective_cancellation_deadline)}</td>
-              <td>${escape(t.statuses[record.status])}</td><td><button data-edit="${escape(record.id)}">${escape(t.edit)}</button></td>
+              ${columns.map((key) => `<td>${this.renderCell(record, key, money, showDate)}</td>`).join("")}
+              <td><button data-edit="${escape(record.id)}">${escape(t.edit)}</button></td>
             </tr>`).join("")}</tbody></table></div>` : `<p class="empty secondary">${escape(t.empty)}</p>`}
         </section>
         <dialog aria-labelledby="editor-title"></dialog>
@@ -132,6 +240,28 @@ class MySubscriptionsPanel extends HTMLElement {
       this.showArchived = event.target.checked;
       this.render();
     };
+    for (const button of this.shadowRoot.querySelectorAll("[data-sort]")) {
+      const column = button.dataset.sort;
+      button.onclick = () => this.updateColumns({...this.columns,
+        sort: {column, descending: sort.column === column && !sort.descending}}, `[data-sort="${column}"]`);
+    }
+    for (const checkbox of this.shadowRoot.querySelectorAll("[data-column]")) {
+      const key = checkbox.dataset.column;
+      checkbox.onchange = () => this.updateColumns({...this.columns, visible: checkbox.checked
+        ? [...columns, key] : columns.filter((column) => column !== key)}, `[data-column="${key}"]`);
+    }
+    for (const button of this.shadowRoot.querySelectorAll("[data-move]")) {
+      const {key, move} = button.dataset;
+      button.onclick = () => {
+        const reordered = [...order];
+        const from = reordered.indexOf(key);
+        const to = from + (move === "up" ? -1 : 1);
+        [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+        const focusMove = to === 0 ? "down" : to === order.length - 1 ? "up" : move;
+        this.updateColumns({...this.columns, order: reordered}, `[data-key="${key}"][data-move="${focusMove}"]`);
+      };
+    }
+    this.shadowRoot.querySelector("[data-reset-columns]").onclick = () => this.updateColumns(undefined, "[data-reset-columns]");
     for (const button of this.shadowRoot.querySelectorAll("[data-edit]")) {
       button.onclick = () => this.edit(this.records.find((record) => record.id === button.dataset.edit));
     }
