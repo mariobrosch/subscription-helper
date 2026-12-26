@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.11";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -119,6 +119,7 @@ class MySubscriptionsPanel extends HTMLElement {
       this.loadFailed = true;
     }
     this.render();
+    await this.loadSuggestions();
   }
 
   render() {
@@ -166,6 +167,18 @@ class MySubscriptionsPanel extends HTMLElement {
         .stats strong { font-size:21px; overflow-wrap:anywhere; }
         small, .secondary { color:var(--secondary-text-color); }
         .list-title { padding:16px; }
+        .suggestions { margin-bottom:16px; container-type:inline-size; }
+        .suggestion-content { display:grid; gap:12px; padding:0 16px 16px; }
+        .suggestion-content h3, .suggestion-content ul { margin:0; }
+        .suggestion-content .error { padding:0; }
+        .suggestion-content ul { display:grid; gap:8px; padding:0; list-style:none; }
+        .suggestion-content li { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:8px 16px; }
+        .suggestion-content li > span { min-width:0; overflow-wrap:anywhere; }
+        .suggestion-content li > button, .suggestion-actions { justify-self:end; }
+        .suggestion-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; }
+        @container (max-width:480px) {
+          .suggestion-content li { grid-template-columns:minmax(0, 1fr); }
+        }
         .table-tools { display:flex; flex-wrap:wrap; align-items:center; gap:16px; }
         details[data-columns] { padding:8px 12px; border:1px solid var(--divider-color); border-radius:10px; }
         details summary { cursor:pointer; font-weight:600; }
@@ -196,13 +209,14 @@ class MySubscriptionsPanel extends HTMLElement {
         @media(max-width:500px) { .fields { grid-template-columns:1fr; } }
       </style>
       <main>
-        <header><h1>${escape(t.title)}</h1><button class="primary" data-add>${escape(t.add)}</button></header>
+        <header><h1>${escape(t.title)}</h1><div class="table-tools"><button data-actual-settings>Actual Budget</button><button class="primary" data-add>${escape(t.add)}</button></div></header>
         <div class="stats">
           <article><small>${escape(t.activeSubscriptions)}</small><strong>${active.length}</strong></article>
           <article><small>${escape(t.monthlyTotal)}</small><strong>${money.format(monthly)}</strong></article>
           <article><small>${escape(t.nextPayment)}</small><strong>${showDate(payments[0]?.next_payment_date)}</strong>
             <small>${escape(payments[0]?.name)}</small></article>
         </div>
+        <section class="list suggestions" data-suggestions hidden></section>
         <section class="list">
           <div class="list-title"><h2>${escape(t.subscriptions)}</h2><div class="table-tools"><label class="check">
             <input data-archived type="checkbox" ${this.showArchived ? "checked" : ""}> ${escape(t.showArchive)}</label>
@@ -230,11 +244,18 @@ class MySubscriptionsPanel extends HTMLElement {
             }).join("")}<th></th></tr></thead>
             <tbody>${visible.map((record) => `<tr>
               ${columns.map((key) => `<td>${this.renderCell(record, key, money, showDate)}</td>`).join("")}
-              <td><button data-edit="${escape(record.id)}">${escape(t.edit)}</button></td>
+              <td><button data-edit="${escape(record.id)}">${escape(t.edit)}</button>
+                <button data-payments="${escape(record.id)}">${escape(t.actual.payments)}</button>
+                ${record.last_payment ? `<small>${escape(t.actual.lastPayment)} · ${escape(this.paymentLabel(record.last_payment))}</small>` : ""}</td>
             </tr>`).join("")}</tbody></table></div>` : `<p class="empty secondary">${escape(t.empty)}</p>`}
         </section>
         <dialog aria-labelledby="editor-title"></dialog>
       </main>`;
+    this.renderSuggestions();
+    this.shadowRoot.querySelector("[data-actual-settings]").onclick = () => this.configureActual();
+    for (const button of this.shadowRoot.querySelectorAll("[data-payments]")) {
+      button.onclick = () => this.showPayments(button.dataset.payments);
+    }
     this.shadowRoot.querySelector("[data-add]").onclick = () => this.edit();
     this.shadowRoot.querySelector("[data-archived]").onchange = (event) => {
       this.showArchived = event.target.checked;
@@ -264,6 +285,220 @@ class MySubscriptionsPanel extends HTMLElement {
     this.shadowRoot.querySelector("[data-reset-columns]").onclick = () => this.updateColumns(undefined, "[data-reset-columns]");
     for (const button of this.shadowRoot.querySelectorAll("[data-edit]")) {
       button.onclick = () => this.edit(this.records.find((record) => record.id === button.dataset.edit));
+    }
+  }
+
+  async loadSuggestions(refresh = false) {
+    const request = Symbol();
+    this.suggestionRequest = request;
+    this.suggestionsLoading = true;
+    this.renderSuggestions();
+    let result;
+    try {
+      result = await this.actualCommand("suggestions", {refresh});
+    } catch {
+      result = {state: "unavailable", suggestions: []};
+    }
+    if (this.suggestionRequest !== request) return;
+    this.suggestionsLoading = false;
+    this.suggestionResult = result;
+    this.renderSuggestions();
+  }
+
+  renderSuggestions() {
+    const section = this.shadowRoot.querySelector("[data-suggestions]");
+    if (!section) return;
+    const {actual: t} = this.text;
+    const result = this.suggestionResult;
+    section.hidden = !this.suggestionsLoading && (!result || result.state === "unconfigured");
+    if (section.hidden) return;
+    const money = new Intl.NumberFormat(this.locale, {style: "currency", currency: "EUR"});
+    section.innerHTML = `
+      <div class="list-title"><h2>${escape(t.suggestions)}</h2>
+        <button data-refresh-suggestions ${this.suggestionsLoading ? "disabled" : ""}>${escape(t.refresh)}</button>
+      </div>
+      <div class="suggestion-content">
+      <p class="error" role="alert" data-suggestion-error ${this.suggestionError ? "" : "hidden"}>${escape(t.suggestionError)}</p>
+      ${this.suggestionsLoading ? `<p role="status">${escape(t.loading)}</p>`
+        : result.state !== "ready" ? `<p role="status">${escape(t.connectionError)}</p>` : `
+          ${result.suggestions.length ? `<ul>${result.suggestions.map((payment, index) =>
+            `<li><span><strong>${escape(payment.name)}</strong> · ${escape(this.paymentLabel(payment))}
+              ${payment.expected == null ? "" : ` · ${escape(t.expected)} ${escape(money.format(payment.expected))}`}</span>
+              <button type="button" class="primary" data-confirm="${index}">${escape(t.confirm)}</button></li>`
+          ).join("")}</ul>` : `<p role="status">${escape(t.noSuggestions)}</p>`}
+          <h3>${escape(t.unknown)}</h3>
+          ${result.unknown.length ? `<ul>${result.unknown.map((payment, index) =>
+            `<li><span>${escape(this.paymentLabel(payment))} · ${escape(this.text.periods[payment.billing_period])}</span>
+              <div class="suggestion-actions">
+                <button type="button" data-ignore="${index}">${escape(t.ignore)}</button>
+                <button type="button" class="primary" data-create="${index}">${escape(this.text.add)}</button>
+              </div></li>`
+          ).join("")}</ul>` : `<p role="status">${escape(t.noUnknown)}</p>`}`}
+      </div>`;
+    section.querySelector("[data-refresh-suggestions]").onclick = () => {
+      this.suggestionError = false;
+      this.loadSuggestions(true);
+    };
+    for (const button of section.querySelectorAll("[data-confirm], [data-create], [data-ignore]")) {
+      button.disabled = !!this.confirmingSuggestion;
+      button.onclick = async () => {
+        if (this.confirmingSuggestion) return;
+        this.confirmingSuggestion = true;
+        this.suggestionError = false;
+        this.renderSuggestions();
+        try {
+          if (button.hasAttribute("data-ignore")) {
+            const payment = result.unknown[Number(button.dataset.ignore)];
+            await this.actualCommand("ignore_recurrence", {transaction_id: payment.id});
+            await this.loadSuggestions();
+            return;
+          }
+          if (button.hasAttribute("data-create")) {
+            const payment = result.unknown[Number(button.dataset.create)];
+            await this.actualCommand("add_subscription", {transaction_id: payment.id});
+          } else {
+            const payment = result.suggestions[Number(button.dataset.confirm)];
+            await this.actualCommand("link", {
+              record_id: payment.record_id, transaction_id: payment.id, linked: true, suggested: true,
+            });
+          }
+          await this.load();
+        } catch {
+          this.suggestionError = true;
+        } finally {
+          this.confirmingSuggestion = false;
+          this.renderSuggestions();
+          this.shadowRoot.querySelector("[data-refresh-suggestions]")?.focus();
+        }
+      };
+    }
+  }
+
+  actualCommand(action, fields = {}) {
+    return this.client.callWS({type: `subscription_helper/actual_${action}`, ...fields});
+  }
+
+  paymentLabel(payment) {
+    const money = new Intl.NumberFormat(this.locale, {style: "currency", currency: "EUR"});
+    const date = new Intl.DateTimeFormat(this.locale, {dateStyle: "medium", timeZone: "UTC"});
+    const difference = payment.difference_cents;
+    const label = difference == null ? "" : ` · ${this.text.actual.difference} ${difference > 0 ? "+" : ""}${money.format(difference / 100)}`;
+    return [date.format(new Date(payment.date)), payment.payee, payment.account,
+      money.format(payment.cents / 100)].filter(Boolean).join(" · ") + label;
+  }
+
+  async configureActual() {
+    const {actual: t, cancel, save} = this.text;
+    const dialog = this.shadowRoot.querySelector("dialog");
+    dialog.innerHTML = `<h2 id="editor-title">Actual Budget</h2>
+      <p>${escape(t.euro)}</p>
+      <form><div class="fields">
+        <label>${escape(t.url)}<input name="url" type="url" required placeholder="https://actual.example.com"></label>
+        <label>${escape(t.budget)}<input name="budget" required></label>
+        <label>${escape(t.password)}<input name="password" type="password" autocomplete="off" required></label>
+        <label>${escape(t.encryption)}<input name="encryption_password" type="password" autocomplete="off"></label>
+      </div>
+      <p class="error" role="alert" hidden></p>
+      <div class="actions"><button type="button" data-close>${escape(cancel)}</button>
+      <button type="submit" class="primary" disabled>${escape(save)}</button></div></form>`;
+    const form = dialog.querySelector("form");
+    const error = form.querySelector(".error");
+    const submit = form.querySelector("[type=submit]");
+    form.querySelector("[data-close]").onclick = () => dialog.close();
+    form.onsubmit = async (event) => {
+      event.preventDefault();
+      error.hidden = true;
+      submit.disabled = true;
+      try {
+        await this.actualCommand("configure", Object.fromEntries(new FormData(form)));
+        if (form.isConnected) dialog.close();
+        await this.loadSuggestions();
+      } catch {
+        error.textContent = t.connectionError;
+        error.hidden = false;
+      } finally {
+        submit.disabled = false;
+      }
+    };
+    dialog.showModal();
+    try {
+      const settings = await this.actualCommand("settings");
+      form.elements.namedItem("url").value = settings.url;
+      form.elements.namedItem("budget").value = settings.budget;
+      submit.disabled = false;
+    } catch {
+      error.textContent = t.connectionError;
+      error.hidden = false;
+    }
+  }
+
+  async showPayments(recordId) {
+    const {actual: t, cancel} = this.text;
+    const record = this.records.find((item) => item.id === recordId);
+    const dialog = this.shadowRoot.querySelector("dialog");
+    dialog.innerHTML = `<h2 id="editor-title">${escape(t.payments)} · ${escape(record.name)}</h2>
+      <p class="error" role="alert" hidden></p><div data-content role="status">${escape(t.loading)}</div>
+      <div class="actions"><button type="button" data-close>${escape(cancel)}</button></div>`;
+    const content = dialog.querySelector("[data-content]");
+    const error = dialog.querySelector(".error");
+    dialog.querySelector("[data-close]").onclick = () => dialog.close();
+    dialog.showModal();
+    try {
+      const result = await this.actualCommand("transactions", {record_id: recordId});
+      if (!content.isConnected || !dialog.open) return;
+      content.innerHTML = `
+        <h3>${escape(t.history)}</h3>
+        ${result.history.length ? `<ul>${result.history.map((payment) =>
+          `<li>${escape(this.paymentLabel(payment))}
+            <button type="button" data-unlink="${escape(payment.id)}">${escape(t.unlink)}</button></li>`
+        ).join("")}</ul>` : `<p>${escape(t.noPayments)}</p>`}
+        ${result.state === "ready" ? `<form>
+          <label>${escape(t.search)}<input type="search" data-search></label>
+          <label>${escape(t.transaction)}<select name="transaction_id" required></select></label>
+          <div class="actions"><button class="primary" type="submit">${escape(t.link)}</button></div>
+        </form>` : `<p>${escape(result.state === "unconfigured" ? t.configureFirst : t.connectionError)}</p>`}`;
+      const changeLink = async (transactionId, linked) => {
+        const buttons = Array.from(content.querySelectorAll("button")).filter((button) => !button.disabled);
+        buttons.forEach((button) => { button.disabled = true; });
+        error.hidden = true;
+        try {
+          await this.actualCommand("link", {record_id: recordId, transaction_id: transactionId, linked});
+          if (content.isConnected) dialog.close();
+          await this.load();
+        } catch {
+          error.textContent = t.linkError;
+          error.hidden = false;
+          buttons.forEach((button) => { button.disabled = false; });
+        }
+      };
+      for (const button of content.querySelectorAll("[data-unlink]")) {
+        button.onclick = () => changeLink(button.dataset.unlink, false);
+      }
+      const form = content.querySelector("form");
+      if (form) {
+        const search = form.querySelector("[data-search]");
+        const select = form.elements.namedItem("transaction_id");
+        const submit = form.querySelector("[type=submit]");
+        const items = result.transactions.map((transaction) => ({
+          id: transaction.id, label: this.paymentLabel(transaction),
+        }));
+        const filter = () => {
+          const term = search.value.trim().toLocaleLowerCase(this.locale);
+          const matches = items.filter(({label}) => label.toLocaleLowerCase(this.locale).includes(term));
+          select.replaceChildren(new Option(matches.length ? t.select : t.noResults, ""));
+          for (const {id, label} of matches.slice(0, 100)) select.add(new Option(label, id));
+          submit.disabled = true;
+        };
+        search.oninput = filter;
+        select.onchange = () => { submit.disabled = !select.value; };
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          if (!submit.disabled) changeLink(select.value, true);
+        };
+        filter();
+      }
+    } catch {
+      content.textContent = t.connectionError;
     }
   }
 

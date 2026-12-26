@@ -13,6 +13,7 @@ from homeassistant.helpers.event import async_track_time_change
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .actual_budget import ActualPayments
 from .const import DOMAIN
 from .schedule import FIELDS, cancellation_deadline, next_payment_date, status, validate
 
@@ -48,6 +49,7 @@ class Dashboard:
         self.hass = hass
         self.store = Store(hass, 1, f"{DOMAIN}.notifications")
         self.sent = {}
+        self.actual = ActualPayments(hass)
         self.lock = Lock()
 
     def records(self):
@@ -61,12 +63,19 @@ class Dashboard:
         for record in self.records():
             deadline = cancellation_deadline(record)
             payment = next_payment_date(record, today)
+            history = self.actual.history(record)
             result.append(dict(
-                record, status=status(record, today),
+                record, last_payment=history[0] if history else None, status=status(record, today),
                 next_payment_date=payment.isoformat() if payment else None,
                 effective_cancellation_deadline=deadline.isoformat() if deadline else None,
             ))
         return result
+
+    async def create_record(self, options):
+        result = await self.hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "dashboard"}, data=options
+        )
+        return result["result"]
 
     async def refresh(self, now=None):
         async_dispatcher_send(self.hass, CHANGE_SIGNAL)
@@ -98,6 +107,8 @@ async def async_setup_dashboard(hass):
     from .calendar import SubscriptionCalendar
 
     dashboard = hass.data[DASHBOARD] = Dashboard(hass)
+    await dashboard.actual.load()
+    dashboard.actual.register(dashboard)
     dashboard.sent = await dashboard.store.async_load() or {}
     await hass.http.async_register_static_paths([
         StaticPathConfig(f"/{DOMAIN}/{name}", str(Path(__file__).with_name(name)), False)
@@ -107,7 +118,7 @@ async def async_setup_dashboard(hass):
     await panel_custom.async_register_panel(
         hass, frontend_url_path="my-subscriptions", webcomponent_name="my-subscriptions-panel",
         sidebar_title="My Subscriptions", sidebar_icon="mdi:calendar-check-outline",
-        module_url=f"/{DOMAIN}/dashboard.js?v=2.0.6", require_admin=True,
+        module_url=f"/{DOMAIN}/dashboard.js?v=2.0.12", require_admin=True,
     )
     await hass.data[calendar.DATA_COMPONENT].async_add_entities([SubscriptionCalendar(dashboard)])
     for command in (ws_list, ws_save, ws_delete):
@@ -160,10 +171,7 @@ async def ws_save(hass, connection, msg):
             entry, title=record["name"], options=dict(entry.options) | options
         )
     else:
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN, context={"source": "dashboard"}, data=options
-        )
-        entry = result["result"]
+        entry = await hass.data[DASHBOARD].create_record(options)
     await async_refresh_dashboard(hass)
     connection.send_result(msg["id"], entry.entry_id)
 
@@ -176,7 +184,13 @@ async def ws_save(hass, connection, msg):
 async def ws_delete(hass, connection, msg):
     if (entry := get_entry(hass, connection, msg)) is None:
         return
-    result = await hass.config_entries.async_remove(entry.entry_id)
+    dashboard = hass.data[DASHBOARD]
+    async with dashboard.actual.lock:
+        result = await hass.config_entries.async_remove(entry.entry_id)
+        if entry.entry_id in dashboard.actual.links:
+            links = dict(dashboard.actual.links)
+            del links[entry.entry_id]
+            await dashboard.actual.save(dashboard.actual.settings, links)
     if not result["require_restart"]:
         await async_refresh_dashboard(hass)
     connection.send_result(msg["id"])

@@ -1,342 +1,170 @@
 # Subscription Helper for Home Assistant
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/custom-components/hacs)
+[![HACS custom integration](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
 
-A helpful Home Assistant integration to manage and track all your subscriptions and when they expire. This can help you get implement notifications via automations so you get notified when a subscription is getting to an end and you need to take action or not.
+Track subscriptions, recurring costs, payment dates, and cancellation deadlines in Home Assistant. The **My Subscriptions** sidebar dashboard includes a monthly cost estimate, the next scheduled payment, and a table you can sort and customize. The integration also provides a shared calendar and sensors for automations.
 
-For many contracts or subscription auto renewal is done, so this can also being set as a property so you can create an automation to update the end date when a subscription is ended. See example below.
+[Actual Budget](https://actualbudget.org/) is optional. Connect it to compare recorded payments with expected costs and find recurring expenses that might belong in your subscription list.
 
-## Version 2.0
+![My Subscriptions dashboard showing monthly costs, payment suggestions, possible missing subscriptions, and the subscription table](docs/screenshots/dashboard.png)
 
-Version 2.0 requires Home Assistant 2026.12 or later. Update the existing integration through HACS and restart Home Assistant. Existing subscriptions are upgraded in place. Their entity IDs, sensor states and the `subscription_helper.update_options` action are preserved. Restore a pre-upgrade Home Assistant backup if you need to downgrade to 1.x.
-
-Open **Mijn abonnementen** in the sidebar to add, edit, archive or remove subscriptions. Previous helper entries are now managed by the integration. Archiving hides a subscription from the active dashboard, calendar and reminders. Existing sensors remain available to automations.
-
-- The shared **Subscriptions** calendar shows payments and cancellation deadlines.
-- Payments use a separate payment date. For automatic renewals, payment dates recur on the original day of the month, adjusted to fit shorter months. Weekly payments repeat every seven days and count as 52 payments per year in the monthly estimate. Legacy end dates stay separate and are not copied to the payment date.
-- When a cancellation deadline is not entered, the dashboard derives it from the contract end date and notice period where both are available. Home Assistant creates a persistent notification seven days before that deadline. If Home Assistant was offline, it can still create the notification through the deadline.
-
-## Features
-
-- ✅ **Multiple subscriptions**: Add unlimited subscriptions
-- 📅 **End date tracking**: Keep track of when subscriptions expire
-- 💰 **Cost tracking**: Store costs per period per subscription
-- 🔄 **Auto-renewal support**: Support for weekly, monthly and yearly renewal
-- 🔔 **Status sensor**: "Active", "Expiring soon" (7 days), "Expired"
-- 📊 **Days remaining sensor**: Exact countdown to end date
-- 📝 **Extra fields**: Provider, cancellation period, payment method, account number, notes
-- 🌍 **Multi-language**: Fully translated to Dutch and English
+Screenshots use sample subscriptions and transactions.
 
 ## Installation
 
-### Via HACS (Recommended)
+Subscription Helper 2.x requires Home Assistant **2026.12.0 or later**. Use an administrator account to open the dashboard and manage subscriptions. The dashboard and sidebar title follow your Home Assistant profile language. The interface supports English and Dutch, with English as the fallback.
 
-1. Open HACS in Home Assistant
-2. Go to "Integrations"
-3. Click the three dots in the top right
-4. Select "Custom repositories"
-5. Add this repository: `https://github.com/mariobrosch/subscription-helper`
-6. Select category "Integration"
-7. Click "Add"
-8. Search for "Subscription Helper"
-9. Click "Download"
-10. Restart Home Assistant
+### Install through HACS
 
-### Manual Installation
+1. Open **HACS** and choose **Custom repositories** from the top-right menu.
+2. Add [mariobrosch/subscription-helper](https://github.com/mariobrosch/subscription-helper) and select **Integration** as the category.
+3. Search for **Subscription Helper**, open it, and select **Download**.
+4. Restart Home Assistant.
 
-1. Download the `custom_components/subscription_helper` folder
-2. Copy it to `<config>/custom_components/subscription_helper`
-3. Restart Home Assistant
+### Install manually
 
-## Configuration
+1. Download the repository and copy the `custom_components/subscription_helper` folder into your Home Assistant configuration directory. The resulting path should be `<config>/custom_components/subscription_helper/manifest.json`.
+2. Restart Home Assistant.
 
-For a fresh installation, add **Subscription Helper** once under **Settings** → **Devices & Services** → **Add Integration**. Then use **Mijn abonnementen** → **Abonnement toevoegen** for additional subscriptions. Only the name is required.
+### Set up or upgrade
 
-Existing installations can open **My Subscriptions** after updating and restarting. The dashboard and sidebar title follow your Home Assistant profile language. The interface is available in English and Dutch, with English used for other languages.
+- **New installation.** Go to **Settings → Devices & services → Add integration**, select **Subscription Helper**, and create the first subscription. Then open **My Subscriptions** from the sidebar to manage your list.
+- **Upgrading from 1.x.** Back up Home Assistant, update the integration, and restart. Existing subscriptions are migrated in place and keep their sensor IDs. The `subscription_helper.update_options` action remains available. Enter payment dates in the dashboard if you want to schedule payments for existing subscriptions. The legacy end date remains the contract end date. To return to 1.x, restore your pre-upgrade backup.
 
-## Usage
+## Manage subscriptions
 
-### Sensors
+Select **Add subscription** in **My Subscriptions**. Only the name is required. Select **Edit** on an existing row to update its details, archive it, or delete it.
 
-Two sensors are created for each subscription:
+| Setting | How it is used |
+| --- | --- |
+| **Amount (€)** and **Billing period** | Enter the amount charged per billing period. The dashboard supports weekly, monthly, quarterly, every six months, yearly, and no recurring interval. The monthly estimate normalizes recurring amounts to a monthly cost. Weekly amounts are estimated at 52 payments per year. |
+| **Payment date** and **Automatically renew** | Set the first date you want the schedule to use. With automatic renewal enabled, payments recur on the chosen interval. Weekly schedules repeat every seven days. Month-based schedules keep the original day and use the month's last day when needed. With automatic renewal off, the payment date schedules a single event. |
+| **Contract end date** | Drives the end-date sensors. It also provides the date from which a cancellation deadline can be calculated. |
+| **Cancellation deadline** and **Notice period (days)** | A deadline you enter takes precedence. Otherwise, when you enter both a contract end date and a notice period, the integration subtracts the notice period from the end date. |
+| **Provider**, **Category**, and **Icon** | Add context to subscription rows. Categories are free text. For an icon, choose a suggestion or enter an MDI name such as `mdi:music`. |
+| **Management link**, **Payment method**, **Account or contract number**, **Contract length**, and **Notes** | Store information you need when reviewing, renewing, or cancelling a subscription. |
 
-1. **`sensor.NAME_days_remaining`**: Days until end date
-2. **`sensor.NAME_status`**: Status (active/expiring_soon/expired)
+![Editing a monthly subscription with its payment date, contract end date, and cancellation notice period](docs/screenshots/subscription-editor.png)
 
-### Attributes
+Use **Columns** to show, hide, or reorder fields, and click a column heading to sort. Column and sorting preferences are saved in the current browser for your Home Assistant user. Use **Show archived** to find archived subscriptions and **Restore** to return one to the active list. Archived subscriptions are omitted from the active overview, calendar, and reminders. Their sensors remain available to automations.
 
-The status sensor exposes the following attributes:
+### Calendar and reminders
 
-- `end_date`
-- `cost`
-- `renewal_period`
-- `provider`
-- `cancellation_period`
-- `payment_method`
+Open the shared **Subscriptions** calendar in Home Assistant to see all-day events for scheduled payments and cancellation deadlines. Calendar events currently use the Dutch labels `Betaling` (payment) and `Opzegdeadline` (cancellation deadline).
 
-Account or contract numbers and notes remain available in the subscription editor.
+Home Assistant creates a persistent notification seven days before a cancellation deadline. If Home Assistant was offline, it can still create the reminder when it comes back online during that seven-day window, including on the deadline itself. When you enter a management link, the reminder includes it.
 
-## Services
+## Connect Actual Budget
 
-### `subscription_helper.update_options`
+Use the dashboard, calendar, and reminders on their own or connect an Actual Budget server for payment matching. The payment suggestion section appears once a budget is connected.
 
-Updates the configuration of an existing subscription. Useful for automations that automatically extend renewal dates or update other fields.
+1. Open **My Subscriptions → Actual Budget**.
+2. Enter the **Actual server URL**, the **budget name or Sync ID**, and the **Actual server password**. For an encrypted budget, also enter the **budget encryption password**.
+3. Select **Save**. Home Assistant checks that it can read the budget before saving the connection.
 
-**Parameters:**
+Use a budget in euros to match the dashboard currency, and make sure the Actual server is reachable from Home Assistant. The integration reads expenses from the past year into memory using a temporary local budget copy. Connection details, payment links, and ignored patterns are stored in Home Assistant. Linking, unlinking, adding, and ignoring proposals have no effect on the transactions saved in Actual Budget.
 
-You can identify the subscription using **either** parameter:
+![Actual Budget setup with the server URL, budget identifier, and password fields](docs/screenshots/actual-budget-settings.png)
 
-- `entity_id` (recommended): The entity ID of any sensor belonging to the subscription (e.g., `sensor.netflix_status`)
-- `config_entry_id`: The config entry ID (advanced usage)
+### Link an existing payment
 
-**Updatable fields** (all optional - only include what you want to change):
+1. Select **Actual payments** next to a subscription.
+2. Search by transaction details such as the date, payee, account, or amount. Choose an expense and select **Link payment**.
+3. Review the linked payment history in the same window. Select **Unlink** to remove a match.
 
-- `subscription_name`: Change the subscription name
-- `cost`: Update cost per period
-- `end_date`: Set a new end date (format: `YYYY-MM-DD`)
-- `renewal_period`: Change renewal period (`none`, `weekly`, `monthly`, or `yearly`)
-- `provider`: Update provider name
-- `cancellation_period`: Change cancellation period in days
-- `payment_method`: Update payment method
-- `account_number`: Change account/contract number
-- `notes`: Update notes
+A subscription can have multiple linked payments. Each expense can be linked to one subscription. The table shows the latest linked payment, with the amount captured at linking compared against the subscription's current configured amount. A positive difference means the recorded charge was higher. The difference is available when you set an expected amount for the subscription.
 
-**Example usage:**
+![Actual payments dialog with linked history and a searchable expense selected for linking](docs/screenshots/link-actual-payment.png)
+
+### Confirm a payment suggestion
+
+Once you link a payment for a recurring subscription, **Payment suggestions** looks for a recent expense from the same payee and account near a scheduled billing date. If there is no payment date, the most recent linked payment anchors the schedule. The amount helps rank candidates, so a charge can still be suggested after a price change. Ambiguous matches are left for manual linking.
+
+Review the paid amount, expected amount, and difference. Select **Confirm match** to link the suggested expense. Use **Edit** separately if you want to change the subscription's expected price. Select **Refresh** to fetch current expenses and update both suggestion lists.
+
+### Add or ignore a possible missing subscription
+
+**Possible missing subscriptions** looks for three recent expenses from the same payee and account with the same amount, paid at weekly, monthly, or quarterly intervals. Known payees and ambiguous patterns are skipped.
+
+- **Add subscription** creates a recurring subscription using the payee, amount, billing interval, and most recent payment date. It links the most recent expense automatically.
+- **Ignore** hides the proposal and remembers the payee, account, and amount. A new expense with the same pattern stays out of the suggestions after reloading. You can still find the expense when linking a payment manually.
+
+## Home Assistant entities and automations
+
+Each subscription creates a **Days remaining** sensor and a **Status** sensor. Use the actual entity IDs shown under **Settings → Devices & services → Entities** in your configuration.
+
+| Entity | Meaning |
+| --- | --- |
+| `sensor.<subscription>_days_remaining` | Days until the contract end date. The value is negative after that date and unknown when there is no end date. |
+| `sensor.<subscription>_status` | `active`, `expiring_soon` when the end date is within seven days, or `expired` after the end date. |
+
+The status sensor exposes `end_date`, `cost`, `renewal_period`, `provider`, `cancellation_period`, and `payment_method` when those values are set. The status sensor tracks the contract end date. The dashboard and built-in reminders also track the cancellation deadline.
+
+### Update a subscription from an automation
+
+Use `subscription_helper.update_options` to update an existing subscription. Identify it with `entity_id` (either sensor) or `config_entry_id`. Include only the fields you want to change.
+
+| Field | Value |
+| --- | --- |
+| `end_date` | Contract end date in `YYYY-MM-DD` format |
+| `cost` | Amount in euros per billing period |
+| `renewal_period` | `none`, `weekly`, `monthly`, or `yearly`. Use the dashboard editor for quarterly or six-month billing. |
+| `provider` | Provider name |
+| `cancellation_period` | Notice period in days |
+| `payment_method` | Payment method |
+| `account_number` | Account or contract reference |
+| `notes` | Subscription notes |
+
+Run this example from **Developer Tools → Actions** or use it as an action in an automation.
 
 ```yaml
-# Simple: Update only the end date
 action: subscription_helper.update_options
 data:
-  entity_id: sensor.netflix_status
-  end_date: "2026-12-31"
-
-# Advanced: Update multiple fields at once
-action: subscription_helper.update_options
-data:
-  entity_id: sensor.spotify_status
+  entity_id: sensor.northstar_music_status
+  end_date: "2027-01-31"
   cost: 12.99
-  end_date: "2027-01-15"
-  payment_method: "Credit Card"
 ```
 
-**Developer Tools testing:**
+### Notify when a contract is about to end
 
-You can test the service in **Developer Tools > Actions**:
-
-1. Search for `subscription_helper.update_options`
-2. Fill in the entity_id and field(s) you want to update
-3. Click "Perform action"
-
-## Subscription types
-
-I intentionally did not create any subscription types (streaming, insurence, contracts, etc.), because they will change over time and are never suitable for anyones needs. Use the labels of Home Assistant too add categories or group the same types.
-
-### Example of using labels
-
-When adding your subscription for streaming services create a new label in home assistant. For example with the name `subscription_streaming`. When creating multiple new helpers for example Netflix, Disney+, Amazone Prima, HBO, etc. Just add the created label to that helper and create groups like this. This way you can create automations or other insights on how you want to use it.
-
-### Automation Examples
-
-**Auto-renew subscription after expiration:**
-
-This automation automatically extends the end date when a subscription expires and has a renewal period set. If you don't want automatic renewal, set the renewal period to "None" when configuring the subscription.
+This automation uses the status sensor to send a separate notification about the contract end date. Replace the sample sensor and notification action with yours.
 
 ```yaml
-automation:
-  - alias: "Auto-renew expired subscriptions"
-    triggers:
-      - entity_id:
-          - sensor.netflix_status
-          - sensor.spotify_status
-          # Add more subscription status sensors here
-        to: expired
-        trigger: state
-    conditions:
-      - condition: template
-        value_template: >
-          {{ state_attr(trigger.to_state.entity_id, 'renewal_period') != 'none' }}
-    actions:
-      - action: subscription_helper.update_options
-        data:
-          entity_id: "{{ trigger.to_state.entity_id }}"
-          end_date: >
-            {% set entity = trigger.to_state.entity_id %}
-            {% set current_end = state_attr(entity, 'end_date') %}
-            {% set renewal = state_attr(entity, 'renewal_period') %}
-            {% if renewal == 'weekly' %}
-              {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=7)).strftime('%Y-%m-%d') }}
-            {% elif renewal == 'monthly' %}
-              {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=30)).strftime('%Y-%m-%d') }}
-            {% elif renewal == 'yearly' %}
-              {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=365)).strftime('%Y-%m-%d') }}
-            {% else %}
-              {{ current_end }}
-            {% endif %}
-      - action: notify.mobile_app
-        data:
-          message: >
-            {{ trigger.to_state.attributes.friendly_name }} has been automatically renewed.
-            New end date: {{ state_attr(trigger.to_state.entity_id, 'end_date') }}
+alias: Notify when a subscription is expiring
+triggers:
+  - trigger: state
+    entity_id: sensor.northstar_music_status
+    to: expiring_soon
+actions:
+  - action: notify.mobile_app_your_phone
+    data:
+      title: Subscription ending soon
+      message: >
+        Northstar Music ends on {{ state_attr(trigger.entity_id, 'end_date') }}.
 ```
 
-**Important testing notes:**
-
-- ⚠️ Do NOT use "Run all actions" to test - it doesn't provide trigger context
-- ✅ Test by changing sensor state: Developer Tools > States > set to `active`, then to `expired`
-- ✅ Make sure the subscription has a renewal period (not "None") or the condition will block the automation
-
-**Advanced: Conditional notifications with labels:**
-
-You can add conditional notifications based on labels. For example, only send notifications for subscriptions with a specific label:
-
-```yaml
-automation:
-  - alias: "Auto-renew expired subscriptions with optional notifications"
-    triggers:
-      - entity_id:
-          - sensor.netflix_status
-          - sensor.spotify_status
-          # Add all your subscription status sensors here
-        to: expired
-        trigger: state
-    conditions:
-      - condition: template
-        value_template: >
-          {{ state_attr(trigger.to_state.entity_id, 'renewal_period') != 'none' }}
-    actions:
-      - action: subscription_helper.update_options
-        data:
-          entity_id: "{{ trigger.to_state.entity_id }}"
-          end_date: >
-            {% set entity = trigger.to_state.entity_id %}
-            {% set current_end = state_attr(entity, 'end_date') %}
-            {% set renewal = state_attr(entity, 'renewal_period') %}
-            {% if renewal == 'weekly' %}
-              {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=7)).strftime('%Y-%m-%d') }}
-            {% elif renewal == 'monthly' %}
-              {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=30)).strftime('%Y-%m-%d') }}
-            {% elif renewal == 'yearly' %}
-              {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=365)).strftime('%Y-%m-%d') }}
-            {% else %}
-              {{ current_end }}
-            {% endif %}
-      - choose:
-          - conditions:
-              - condition: template
-                value_template: >
-                  {{ 'notify_on_renewal' in labels(trigger.to_state.entity_id) }}
-            sequence:
-              - action: notify.mobile_app
-                data:
-                  title: "Subscription renewed"
-                  message: >
-                    {{ trigger.to_state.attributes.friendly_name }} has been automatically renewed.
-                    New end date: {{ state_attr(trigger.to_state.entity_id, 'end_date') }}
-    mode: single
-```
-
-Create a label called `notify_on_renewal` and add it only to the subscriptions where you want to receive notifications when they auto-renew
-
-**Auto-renew subscriptions based on label (time-based check):**
-
-Instead of listing all entities individually, you can use a label to group subscriptions. This automation runs daily and checks for expired subscriptions.
-
-First, create a label in Home Assistant (e.g., "subscription_auto_renew") and add it to the subscription helper config entries you want to auto-renew.
-
-```yaml
-automation:
-  - alias: "Auto-renew labeled subscriptions (daily check)"
-    triggers:
-      - at: "00:00:00"
-        trigger: time
-    actions:
-      - repeat:
-          for_each: >
-            {{ expand(label_entities('subscription_auto_renew'))
-               | selectattr('entity_id', 'match', '.*_status$')
-               | selectattr('state', 'eq', 'expired')
-               | selectattr('attributes.renewal_period', 'defined')
-               | selectattr('attributes.renewal_period', 'ne', 'none')
-               | map(attribute='entity_id')
-               | list }}
-          sequence:
-            - action: subscription_helper.update_options
-              data:
-                entity_id: "{{ repeat.item }}"
-                end_date: >
-                  {% set current_end = state_attr(repeat.item, 'end_date') %}
-                  {% set renewal = state_attr(repeat.item, 'renewal_period') %}
-                  {% if renewal == 'weekly' %}
-                    {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=7)).strftime('%Y-%m-%d') }}
-                  {% elif renewal == 'monthly' %}
-                    {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=30)).strftime('%Y-%m-%d') }}
-                  {% elif renewal == 'yearly' %}
-                    {{ (strptime(current_end, '%Y-%m-%d') + timedelta(days=365)).strftime('%Y-%m-%d') }}
-                  {% else %}
-                    {{ current_end }}
-                  {% endif %}
-            - choose:
-                - conditions:
-                    - condition: template
-                      value_template: >
-                        {{ 'notify_on_renewal' in labels(repeat.item) }}
-                  sequence:
-                    - action: notify.mobile_app
-                      data:
-                        title: "Subscription renewed"
-                        message: >
-                          {{ state_attr(repeat.item, 'friendly_name') }} has been automatically renewed.
-                          New end date: {{ state_attr(repeat.item, 'end_date') }}
-    mode: single
-```
-
-**Note:** This time-based automation only checks once per day. For immediate renewal, use the state-trigger automation shown earlier
-
-**Notification 7 days before expiration:**
-
-```yaml
-automation:
-  - alias: "Subscription expiring soon"
-    trigger:
-      - platform: state
-        entity_id: sensor.netflix_status
-        to: "expiring_soon"
-    action:
-      - action: notify.mobile_app
-        data:
-          message: "Your Netflix subscription expires in {{ states('sensor.netflix_days_remaining') }} days!"
-```
-
-**Dashboard card:**
+You can apply Home Assistant labels to subscription entities to group related sensors in automations. You can also add sensors to a regular dashboard with an **Entities** card.
 
 ```yaml
 type: entities
-title: My Subscriptions
+title: Subscription status
 entities:
-  - entity: sensor.netflix_status
-    secondary_info: last-changed
-  - entity: sensor.netflix_days_remaining
-  - entity: sensor.spotify_status
-  - entity: sensor.spotify_days_remaining
+  - sensor.northstar_music_status
+  - sensor.northstar_music_days_remaining
 ```
 
-**Overview dashboard with template:**
+## Troubleshooting
 
-```yaml
-type: markdown
-content: |
-  ## Expiring Soon
-  {% for state in states.sensor
-     if state.entity_id.endswith('_status')
-     and state.state == 'expiring_soon' %}
-  - **{{ state.name }}**: {{ state.attributes.days_remaining }} days
-  {% endfor %}
-```
+| Issue | What to check |
+| --- | --- |
+| The sidebar entry is missing | Confirm that Subscription Helper is installed and has at least one configured entry. Restart Home Assistant, use an administrator account, and reload the frontend if you recently updated. |
+| The Actual Budget connection fails | Check that Home Assistant can reach the server URL, that the name or Sync ID selects the intended budget, and that the server and encryption passwords are correct. |
+| A payment is missing from manual search | Search by payee, date, account, or amount. The picker shows eligible expenses from the past year, and narrows the list as you type. An expense already linked to a subscription appears in its linked history. |
+| No recurring expense suggestions appear | Check that the budget is connected and select **Refresh**. Payment matches need a previously linked expense and a compatible billing date. Possible missing subscriptions need three recent expenses with a consistent amount and interval. |
+| A cancellation reminder is missing | Confirm the subscription is unarchived and its cancellation deadline is within the reminder window. You can enter the deadline directly or calculate it from the end date and notice period. |
 
-## Support
+## Support and license
 
-For questions, bugs, or feature requests, please open an issue on GitHub.
+Report bugs and request features in [GitHub Issues](https://github.com/mariobrosch/subscription-helper/issues). Include your Home Assistant and Subscription Helper versions and remove any private account details from logs or screenshots.
 
-## License
-
-MIT License - see LICENSE file for details.
+Released under the [MIT License](LICENSE).
