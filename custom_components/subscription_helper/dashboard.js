@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.13";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.14";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -334,13 +334,21 @@ class MySubscriptionsPanel extends HTMLElement {
                 <button type="button" data-ignore="${index}">${escape(t.ignore)}</button>
                 <button type="button" class="primary" data-create="${index}">${escape(this.text.add)}</button>
               </div></li>`
-          ).join("")}</ul>` : `<p role="status">${escape(t.noUnknown)}</p>`}`}
+          ).join("")}</ul>` : `<p role="status">${escape(t.noUnknown)}</p>`}
+          <h3>${escape(t.scheduled)}</h3>
+          ${result.scheduled.length ? `<ul>${result.scheduled.map((payment, index) =>
+            `<li><span><strong>${escape(payment.name)}</strong> · ${escape(this.paymentLabel({...payment, payee: ""}))}
+              · ${escape(payment.billing_period === null ? t.unsupportedSchedule
+                : payment.billing_period === "none" ? t.oneOff : this.text.periods[payment.billing_period])}</span>
+              ${payment.billing_period === null ? "" : `<button type="button" class="primary" data-import-schedule="${index}">
+                ${escape(this.text.add)}</button>`}</li>`
+          ).join("")}</ul>` : `<p role="status">${escape(t.noScheduled)}</p>`}`}
       </div>`;
     section.querySelector("[data-refresh-suggestions]").onclick = () => {
       this.suggestionError = false;
       this.loadSuggestions(true);
     };
-    for (const button of section.querySelectorAll("[data-confirm], [data-create], [data-ignore]")) {
+    for (const button of section.querySelectorAll("[data-confirm], [data-create], [data-ignore], [data-import-schedule]")) {
       button.disabled = !!this.confirmingSuggestion;
       button.onclick = async () => {
         if (this.confirmingSuggestion) return;
@@ -354,7 +362,10 @@ class MySubscriptionsPanel extends HTMLElement {
             await this.loadSuggestions();
             return;
           }
-          if (button.hasAttribute("data-create")) {
+          if (button.hasAttribute("data-import-schedule")) {
+            const payment = result.scheduled[Number(button.dataset.importSchedule)];
+            await this.actualCommand("import_schedule", {schedule_id: payment.id});
+          } else if (button.hasAttribute("data-create")) {
             const payment = result.unknown[Number(button.dataset.create)];
             await this.actualCommand("add_subscription", {transaction_id: payment.id});
           } else {

@@ -1,5 +1,9 @@
 const english = {
   "actual": {
+    "scheduled": "Scheduled payments in Actual Budget",
+    "noScheduled": "No upcoming scheduled expenses found.",
+    "oneOff": "One-time payment",
+    "unsupportedSchedule": "This recurrence cannot be imported",
     "connectionMethod": "Connection method",
     "useIntegration": "Use an existing integration",
     "manualConnection": "Connect manually",
@@ -109,6 +113,10 @@ const english = {
 
 const dutch = {
   "actual": {
+    "scheduled": "Geplande betalingen in Actual Budget",
+    "noScheduled": "Geen geplande afschrijvingen gevonden.",
+    "oneOff": "Eenmalige betaling",
+    "unsupportedSchedule": "Dit betaalschema kan niet worden overgenomen",
     "connectionMethod": "Verbindingsmethode",
     "useIntegration": "Bestaande integratie gebruiken",
     "manualConnection": "Handmatig verbinden",

@@ -13,6 +13,7 @@ from homeassistant.components import websocket_api
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
+from .actual_schedules import read_schedules
 from .const import DOMAIN
 from .payment_suggestions import recurrence_key, suggestions, unknown_recurrences
 from .schedule import validate
@@ -37,8 +38,8 @@ def server_url(value):
     raise vol.Invalid("Enter an HTTP or HTTPS server URL")
 
 
-def read_expenses(settings, today):
-    """Read expenses from a temporary copy of the budget on an executor thread."""
+def read_budget(settings, today):
+    """Read expenses and schedules from a temporary copy of the budget."""
     from actual import Actual
     from actual.queries import get_transactions
 
@@ -57,7 +58,7 @@ def read_expenses(settings, today):
                 end_date=today + timedelta(days=1),
                 transfer=False,
             )
-            return {
+            rows = {
                 tx.id: {
                     "id": tx.id,
                     "date": tx.get_date().isoformat(),
@@ -70,6 +71,8 @@ def read_expenses(settings, today):
                 and not (tx.pending or tx.starting_balance_flag)
             }
 
+            return rows, read_schedules(actual.session, today)
+
 
 class ActualPayments:
     """Manage a dashboard-wide Actual connection and subscription payments."""
@@ -81,6 +84,7 @@ class ActualPayments:
         self.links = {}
         self.ignored = set()
         self.expenses = {}
+        self.scheduled = {}
         self.last_fetch = None
         self.source_revision = None
         self.lock = Lock()
@@ -102,7 +106,7 @@ class ActualPayments:
 
     async def read(self, settings):
         return await self.hass.async_add_executor_job(
-            read_expenses, settings, dt_util.now().date()
+            read_budget, settings, dt_util.now().date()
         )
 
     def actual_entries(self):
@@ -131,9 +135,10 @@ class ActualPayments:
     async def configure(self, settings):
         async with self.lock:
             resolved, revision = self.resolve_settings(settings)
-            expenses = await self.read(resolved)
+            expenses, scheduled = await self.read(resolved)
             await self.save(settings, self.links)
             self.expenses = expenses
+            self.scheduled = scheduled
             self.source_revision = revision
             self.last_fetch = monotonic()
 
@@ -144,11 +149,12 @@ class ActualPayments:
             settings, revision = self.resolve_settings(self.settings)
             if (force or self.last_fetch is None or revision != self.source_revision
                     or monotonic() - self.last_fetch >= 300):
-                self.expenses = await self.read(settings)
+                self.expenses, self.scheduled = await self.read(settings)
                 self.source_revision = revision
                 self.last_fetch = monotonic()
         except Exception:
             self.expenses = {}
+            self.scheduled = {}
             self.last_fetch = None
             return "unavailable"
         return "ready"
@@ -260,9 +266,43 @@ class ActualPayments:
                     for record, tx in self.suggestions(dashboard)
                 ] if state == "ready" else []
                 unknown = self.unknown_recurrences(dashboard) if state == "ready" else []
+                imported = dashboard.imported_schedule_ids()
+                scheduled = sorted(
+                    (item for item in self.scheduled.values() if item["id"] not in imported),
+                    key=lambda item: (item["date"], item["name"]),
+                ) if state == "ready" else []
             connection.send_result(msg["id"], {
-                "state": state, "suggestions": result, "unknown": unknown,
+                "state": state, "suggestions": result, "unknown": unknown, "scheduled": scheduled,
             })
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): prefix + "import_schedule",
+            vol.Required("schedule_id"): str,
+        })
+        @websocket_api.require_admin
+        @websocket_api.async_response
+        async def import_schedule(hass, connection, msg):
+            from .dashboard import entry_options
+
+            schedule_id = msg["schedule_id"]
+            async with self.lock:
+                state = await self.fetch()
+                item = self.scheduled.get(schedule_id)
+                if (state != "ready" or item is None or item["billing_period"] is None
+                        or schedule_id in dashboard.imported_schedule_ids()):
+                    connection.send_error(msg["id"], "not_available", "Scheduled payment is no longer available")
+                    return
+                record = validate({
+                    "name": item["name"],
+                    "provider": item["payee"],
+                    "amount": Decimal(item["cents"]) / 100,
+                    "billing_period": item["billing_period"],
+                    "payment_date": item["date"],
+                    "auto_renew": item["billing_period"] != "none",
+                })
+                entry = await dashboard.create_record(entry_options(record) | {"actual_schedule_id": schedule_id})
+            await dashboard.refresh()
+            connection.send_result(msg["id"], entry.entry_id)
 
         @websocket_api.websocket_command({
             vol.Required("type"): prefix + "ignore_recurrence",
@@ -354,5 +394,5 @@ class ActualPayments:
                 await self.save(self.settings, links)
             connection.send_result(msg["id"])
 
-        for command in (settings, configure, configure_entry, transactions, list_suggestions, link, add_subscription, ignore_recurrence):
+        for command in (settings, configure, configure_entry, transactions, list_suggestions, link, add_subscription, ignore_recurrence, import_schedule):
             websocket_api.async_register_command(self.hass, command)

@@ -90,6 +90,10 @@ Review the paid amount, expected amount, and difference. Select **Confirm match*
 - **Add subscription** creates a recurring subscription using the payee, amount, billing interval, and most recent payment date. It links the most recent expense automatically.
 - **Ignore** hides the proposal and remembers the payee, account, and amount. A new expense with the same pattern stays out of the suggestions after reloading. You can still find the expense when linking a payment manually.
 
+### Import a scheduled payment
+
+**Scheduled payments in Actual Budget** lists upcoming expenses with a fixed or estimated amount. Select **Add subscription** to copy the name, amount, and payment schedule into My Subscriptions. One-time payments and simple weekly, monthly, quarterly, six-month, and yearly schedules can be imported. Custom recurrences and schedules with an occurrence limit or weekend adjustment can be reviewed in the list. An imported schedule disappears from the list to prevent duplicate imports. The import copies the schedule into a My Subscriptions entry.
+
 ## Home Assistant entities and automations
 
 Each subscription creates a **Days remaining** sensor and a **Status** sensor. Use the actual entity IDs shown under **Settings → Devices & services → Entities** in your configuration.
