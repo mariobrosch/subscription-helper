@@ -1,7 +1,7 @@
 const english = {
   "actual": {
+    "emptySuggestions": "Nothing to review.",
     "scheduled": "Scheduled payments in Actual Budget",
-    "noScheduled": "No upcoming scheduled expenses found.",
     "oneOff": "One-time payment",
     "unsupportedSchedule": "This recurrence cannot be imported",
     "connectionMethod": "Connection method",
@@ -11,13 +11,11 @@ const english = {
     "selectIntegration": "Select an integration",
     "ignore": "Ignore",
     "unknown": "Possible missing subscriptions",
-    "noUnknown": "No unknown recurring expenses found.",
     "suggestionError": "Could not save this suggestion. Refresh the list and try again.",
     "suggestions": "Payment suggestions",
     "refresh": "Refresh",
     "expected": "Expected",
     "confirm": "Confirm match",
-    "noSuggestions": "No new payment suggestions.",
     "payments": "Actual payments",
     "lastPayment": "Last payment",
     "difference": "Difference",
@@ -113,8 +111,8 @@ const english = {
 
 const dutch = {
   "actual": {
+    "emptySuggestions": "Geen voorstellen of geplande betalingen.",
     "scheduled": "Geplande betalingen in Actual Budget",
-    "noScheduled": "Geen geplande afschrijvingen gevonden.",
     "oneOff": "Eenmalige betaling",
     "unsupportedSchedule": "Dit betaalschema kan niet worden overgenomen",
     "connectionMethod": "Verbindingsmethode",
@@ -124,13 +122,11 @@ const dutch = {
     "selectIntegration": "Kies een integratie",
     "ignore": "Negeren",
     "unknown": "Mogelijk ontbrekende abonnementen",
-    "noUnknown": "Geen onbekende terugkerende afschrijvingen gevonden.",
     "suggestionError": "Dit voorstel kon niet worden opgeslagen. Ververs de lijst en probeer opnieuw.",
     "suggestions": "Betaalvoorstellen",
     "refresh": "Verversen",
     "expected": "Verwacht",
     "confirm": "Match bevestigen",
-    "noSuggestions": "Geen nieuwe betaalvoorstellen.",
     "payments": "Actual-betalingen",
     "lastPayment": "Laatste betaling",
     "difference": "Verschil",

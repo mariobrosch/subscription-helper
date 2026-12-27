@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.14";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.15";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -168,6 +168,9 @@ class MySubscriptionsPanel extends HTMLElement {
         small, .secondary { color:var(--secondary-text-color); }
         .list-title { padding:16px; }
         .suggestions { margin-bottom:16px; container-type:inline-size; }
+        .suggestions .list-title { padding:8px 16px; gap:8px 12px; }
+        .suggestion-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
+        [data-refresh-suggestions] { padding:6px 12px; }
         .suggestion-content { display:grid; gap:12px; padding:0 16px 16px; }
         .suggestion-content h3, .suggestion-content ul { margin:0; }
         .suggestion-content .error { padding:0; }
@@ -314,36 +317,39 @@ class MySubscriptionsPanel extends HTMLElement {
     section.hidden = !this.suggestionsLoading && (!result || result.state === "unconfigured");
     if (section.hidden) return;
     const money = new Intl.NumberFormat(this.locale, {style: "currency", currency: "EUR"});
+    const ready = !this.suggestionsLoading && result?.state === "ready";
+    const hasSuggestions = ready && (result.suggestions.length || result.unknown.length || result.scheduled.length);
+    const status = this.suggestionsLoading ? t.loading
+      : !ready ? t.connectionError : hasSuggestions ? "" : t.emptySuggestions;
     section.innerHTML = `
-      <div class="list-title"><h2>${escape(t.suggestions)}</h2>
+      <div class="list-title">
+        <div class="suggestion-heading"><h2>${escape(t.suggestions)}</h2>
+          ${status ? `<p class="secondary" role="status">${escape(status)}</p>` : ""}</div>
         <button data-refresh-suggestions ${this.suggestionsLoading ? "disabled" : ""}>${escape(t.refresh)}</button>
       </div>
-      <div class="suggestion-content">
-      <p class="error" role="alert" data-suggestion-error ${this.suggestionError ? "" : "hidden"}>${escape(t.suggestionError)}</p>
-      ${this.suggestionsLoading ? `<p role="status">${escape(t.loading)}</p>`
-        : result.state !== "ready" ? `<p role="status">${escape(t.connectionError)}</p>` : `
+      ${hasSuggestions || this.suggestionError ? `<div class="suggestion-content">
+        ${this.suggestionError ? `<p class="error" role="alert">${escape(t.suggestionError)}</p>` : ""}
+        ${ready ? `
           ${result.suggestions.length ? `<ul>${result.suggestions.map((payment, index) =>
             `<li><span><strong>${escape(payment.name)}</strong> · ${escape(this.paymentLabel(payment))}
               ${payment.expected == null ? "" : ` · ${escape(t.expected)} ${escape(money.format(payment.expected))}`}</span>
               <button type="button" class="primary" data-confirm="${index}">${escape(t.confirm)}</button></li>`
-          ).join("")}</ul>` : `<p role="status">${escape(t.noSuggestions)}</p>`}
-          <h3>${escape(t.unknown)}</h3>
-          ${result.unknown.length ? `<ul>${result.unknown.map((payment, index) =>
+          ).join("")}</ul>` : ""}
+          ${result.unknown.length ? `<h3>${escape(t.unknown)}</h3><ul>${result.unknown.map((payment, index) =>
             `<li><span>${escape(this.paymentLabel(payment))} · ${escape(this.text.periods[payment.billing_period])}</span>
               <div class="suggestion-actions">
                 <button type="button" data-ignore="${index}">${escape(t.ignore)}</button>
                 <button type="button" class="primary" data-create="${index}">${escape(this.text.add)}</button>
               </div></li>`
-          ).join("")}</ul>` : `<p role="status">${escape(t.noUnknown)}</p>`}
-          <h3>${escape(t.scheduled)}</h3>
-          ${result.scheduled.length ? `<ul>${result.scheduled.map((payment, index) =>
+          ).join("")}</ul>` : ""}
+          ${result.scheduled.length ? `<h3>${escape(t.scheduled)}</h3><ul>${result.scheduled.map((payment, index) =>
             `<li><span><strong>${escape(payment.name)}</strong> · ${escape(this.paymentLabel({...payment, payee: ""}))}
               · ${escape(payment.billing_period === null ? t.unsupportedSchedule
                 : payment.billing_period === "none" ? t.oneOff : this.text.periods[payment.billing_period])}</span>
               ${payment.billing_period === null ? "" : `<button type="button" class="primary" data-import-schedule="${index}">
                 ${escape(this.text.add)}</button>`}</li>`
-          ).join("")}</ul>` : `<p role="status">${escape(t.noScheduled)}</p>`}`}
-      </div>`;
+          ).join("")}</ul>` : ""}` : ""}
+      </div>` : ""}`;
     section.querySelector("[data-refresh-suggestions]").onclick = () => {
       this.suggestionError = false;
       this.loadSuggestions(true);
