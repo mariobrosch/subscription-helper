@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.11";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.13";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -200,6 +200,7 @@ class MySubscriptionsPanel extends HTMLElement {
         dialog { box-sizing:border-box; padding:20px; color:inherit; width:min(660px,calc(100% - 24px)); max-height:90dvh; }
         dialog::backdrop { background:#0008; }
         form { margin-top:16px; }
+        fieldset { border:0; margin:12px 0 0; padding:0; min-width:0; }
         .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
         label { display:grid; gap:5px; font-size:13px; }
         label.check { display:flex; align-items:center; }
@@ -392,32 +393,54 @@ class MySubscriptionsPanel extends HTMLElement {
     const dialog = this.shadowRoot.querySelector("dialog");
     dialog.innerHTML = `<h2 id="editor-title">Actual Budget</h2>
       <p>${escape(t.euro)}</p>
-      <form><div class="fields">
+      <form>
+      <label>${escape(t.connectionMethod)}
+        <select name="method" disabled>
+          <option value="integration">${escape(t.useIntegration)}</option>
+          <option value="manual">${escape(t.manualConnection)}</option>
+        </select>
+      </label>
+      <fieldset data-integration hidden disabled>
+        <label>${escape(t.integration)}<select name="entry_id" required></select></label>
+      </fieldset>
+      <fieldset data-manual hidden disabled><div class="fields">
         <label>${escape(t.url)}<input name="url" type="url" required placeholder="https://actual.example.com"></label>
         <label>${escape(t.budget)}<input name="budget" required></label>
         <label>${escape(t.password)}<input name="password" type="password" autocomplete="off" required></label>
         <label>${escape(t.encryption)}<input name="encryption_password" type="password" autocomplete="off"></label>
-      </div>
+      </div></fieldset>
       <p class="error" role="alert" hidden></p>
       <div class="actions"><button type="button" data-close>${escape(cancel)}</button>
       <button type="submit" class="primary" disabled>${escape(save)}</button></div></form>`;
     const form = dialog.querySelector("form");
     const error = form.querySelector(".error");
     const submit = form.querySelector("[type=submit]");
+    const method = form.elements.namedItem("method");
+    const entry = form.elements.namedItem("entry_id");
+    const integrationFields = form.querySelector("[data-integration]");
+    const manualFields = form.querySelector("[data-manual]");
+    const syncMethod = () => {
+      const manual = method.value === "manual";
+      integrationFields.hidden = integrationFields.disabled = manual;
+      manualFields.hidden = manualFields.disabled = !manual;
+      submit.disabled = !manual && !entry.value;
+    };
+    method.onchange = entry.onchange = syncMethod;
     form.querySelector("[data-close]").onclick = () => dialog.close();
     form.onsubmit = async (event) => {
       event.preventDefault();
       error.hidden = true;
       submit.disabled = true;
       try {
-        await this.actualCommand("configure", Object.fromEntries(new FormData(form)));
+        const {method, ...settings} = Object.fromEntries(new FormData(form));
+        await this.actualCommand(method === "manual" ? "configure" : "configure_entry", settings);
         if (form.isConnected) dialog.close();
         await this.loadSuggestions();
       } catch {
         error.textContent = t.connectionError;
         error.hidden = false;
       } finally {
-        submit.disabled = false;
+        syncMethod();
       }
     };
     dialog.showModal();
@@ -425,7 +448,18 @@ class MySubscriptionsPanel extends HTMLElement {
       const settings = await this.actualCommand("settings");
       form.elements.namedItem("url").value = settings.url;
       form.elements.namedItem("budget").value = settings.budget;
-      submit.disabled = false;
+      entry.replaceChildren(new Option(t.selectIntegration, ""));
+      for (const candidate of settings.entries) entry.add(new Option(candidate.title, candidate.id));
+      if (settings.entry_id && settings.entries.some(({id}) => id === settings.entry_id)) {
+        entry.value = settings.entry_id;
+      } else if (!settings.configured && settings.entries.length === 1) {
+        entry.value = settings.entries[0].id;
+      }
+      method.options[0].disabled = !settings.entries.length && !settings.entry_id;
+      method.value = settings.entry_id || (!settings.configured && settings.entries.length)
+        ? "integration" : "manual";
+      method.disabled = false;
+      syncMethod();
     } catch {
       error.textContent = t.connectionError;
       error.hidden = false;

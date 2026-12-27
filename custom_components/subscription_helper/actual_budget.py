@@ -17,6 +17,8 @@ from .const import DOMAIN
 from .payment_suggestions import recurrence_key, suggestions, unknown_recurrences
 from .schedule import validate
 
+ACTUAL_DOMAIN = "actualbudget"
+
 
 def server_url(value):
     """Validate the URL before persisting a connection."""
@@ -47,6 +49,7 @@ def read_expenses(settings, today):
             file=settings["budget"],
             encryption_password=settings.get("encryption_password") or None,
             data_dir=directory,
+            cert=settings.get("cert"),
         ) as actual:
             expenses = get_transactions(
                 actual.session,
@@ -79,6 +82,7 @@ class ActualPayments:
         self.ignored = set()
         self.expenses = {}
         self.last_fetch = None
+        self.source_revision = None
         self.lock = Lock()
 
     async def load(self):
@@ -101,17 +105,52 @@ class ActualPayments:
             read_expenses, settings, dt_util.now().date()
         )
 
+    def actual_entries(self):
+        return [
+            entry for entry in self.hass.config_entries.async_entries(ACTUAL_DOMAIN)
+            if entry.disabled_by is None and all(entry.data.get(key) for key in ("endpoint", "file", "password"))
+        ]
+
+    def resolve_settings(self, settings):
+        if "entry_id" not in settings:
+            return settings, None
+        entry = next((entry for entry in self.actual_entries()
+                      if entry.entry_id == settings["entry_id"]), None)
+        if entry is None:
+            raise ValueError("Selected Actual Budget integration is unavailable")
+        data = entry.data
+        cert = (data.get("cert") or "").strip()
+        return {
+            "url": data["endpoint"],
+            "budget": data["file"],
+            "password": data["password"],
+            "encryption_password": data.get("encrypt_password"),
+            "cert": False if data.get("skip_validate_cert") or cert.upper() == "SKIP" else cert or None,
+        }, entry.modified_at
+
+    async def configure(self, settings):
+        async with self.lock:
+            resolved, revision = self.resolve_settings(settings)
+            expenses = await self.read(resolved)
+            await self.save(settings, self.links)
+            self.expenses = expenses
+            self.source_revision = revision
+            self.last_fetch = monotonic()
+
     async def fetch(self, force=False):
         if not self.settings:
             return "unconfigured"
-        if force or self.last_fetch is None or monotonic() - self.last_fetch >= 300:
-            try:
-                self.expenses = await self.read(self.settings)
-            except Exception:
-                self.expenses = {}
-                self.last_fetch = None
-                return "unavailable"
-            self.last_fetch = monotonic()
+        try:
+            settings, revision = self.resolve_settings(self.settings)
+            if (force or self.last_fetch is None or revision != self.source_revision
+                    or monotonic() - self.last_fetch >= 300):
+                self.expenses = await self.read(settings)
+                self.source_revision = revision
+                self.last_fetch = monotonic()
+        except Exception:
+            self.expenses = {}
+            self.last_fetch = None
+            return "unavailable"
         return "ready"
 
     def suggestions(self, dashboard):
@@ -148,6 +187,12 @@ class ActualPayments:
             connection.send_result(msg["id"], {
                 "url": self.settings.get("url", ""),
                 "budget": self.settings.get("budget", ""),
+                "entry_id": self.settings.get("entry_id"),
+                "configured": bool(self.settings),
+                "entries": [
+                    {"id": entry.entry_id, "title": entry.title}
+                    for entry in self.actual_entries()
+                ],
             })
 
         @websocket_api.websocket_command({
@@ -161,16 +206,24 @@ class ActualPayments:
         @websocket_api.async_response
         async def configure(hass, connection, msg):
             settings = {key: msg[key] for key in ("url", "budget", "password", "encryption_password") if key in msg}
-            async with self.lock:
-                try:
-                    expenses = await self.read(settings)
-                except Exception:
-                    connection.send_error(msg["id"], "actual_connection_failed", "Unable to read Actual Budget")
-                    return
-                await self.save(settings, self.links)
-                self.expenses = expenses
-                self.last_fetch = monotonic()
-            connection.send_result(msg["id"])
+            await configure_connection(connection, msg["id"], settings)
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): prefix + "configure_entry",
+            vol.Required("entry_id"): str,
+        })
+        @websocket_api.require_admin
+        @websocket_api.async_response
+        async def configure_entry(hass, connection, msg):
+            await configure_connection(connection, msg["id"], {"entry_id": msg["entry_id"]})
+
+        async def configure_connection(connection, message_id, settings):
+            try:
+                await self.configure(settings)
+            except Exception:
+                connection.send_error(message_id, "actual_connection_failed", "Unable to read Actual Budget")
+                return
+            connection.send_result(message_id)
 
         @websocket_api.websocket_command({
             vol.Required("type"): prefix + "transactions",
@@ -301,5 +354,5 @@ class ActualPayments:
                 await self.save(self.settings, links)
             connection.send_result(msg["id"])
 
-        for command in (settings, configure, transactions, list_suggestions, link, add_subscription, ignore_recurrence):
+        for command in (settings, configure, configure_entry, transactions, list_suggestions, link, add_subscription, ignore_recurrence):
             websocket_api.async_register_command(self.hass, command)

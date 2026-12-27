@@ -1,5 +1,10 @@
 const english = {
   "actual": {
+    "connectionMethod": "Connection method",
+    "useIntegration": "Use an existing integration",
+    "manualConnection": "Connect manually",
+    "integration": "Actual Budget integration",
+    "selectIntegration": "Select an integration",
     "ignore": "Ignore",
     "unknown": "Possible missing subscriptions",
     "noUnknown": "No unknown recurring expenses found.",
@@ -104,6 +109,11 @@ const english = {
 
 const dutch = {
   "actual": {
+    "connectionMethod": "Verbindingsmethode",
+    "useIntegration": "Bestaande integratie gebruiken",
+    "manualConnection": "Handmatig verbinden",
+    "integration": "Actual Budget-integratie",
+    "selectIntegration": "Kies een integratie",
     "ignore": "Negeren",
     "unknown": "Mogelijk ontbrekende abonnementen",
     "noUnknown": "Geen onbekende terugkerende afschrijvingen gevonden.",

@@ -59,8 +59,9 @@ Home Assistant creates a persistent notification seven days before a cancellatio
 Use the dashboard, calendar, and reminders on their own or connect an Actual Budget server for payment matching. The payment suggestion section appears once a budget is connected.
 
 1. Open **My Subscriptions → Actual Budget**.
-2. Enter the **Actual server URL**, the **budget name or Sync ID**, and the **Actual server password**. For an encrypted budget, also enter the **budget encryption password**.
-3. Select **Save**. Home Assistant checks that it can read the budget before saving the connection.
+2. Choose **Use an existing integration** and select a configured **Actual Budget** integration in Home Assistant. My Subscriptions reads its connection details from Home Assistant and saves only the selection.
+3. For a standalone server, choose **Connect manually**. Enter the **Actual server URL**, **budget name or Sync ID**, and **Actual server password**. For an encrypted budget, also enter the **budget encryption password**.
+4. Select **Save**. Home Assistant checks that it can read the budget before saving the connection.
 
 Use a budget in euros to match the dashboard currency, and make sure the Actual server is reachable from Home Assistant. The integration reads expenses from the past year into memory using a temporary local budget copy. Connection details, payment links, and ignored patterns are stored in Home Assistant. Linking, unlinking, adding, and ignoring proposals have no effect on the transactions saved in Actual Budget.
 
