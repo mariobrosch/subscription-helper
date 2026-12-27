@@ -1,5 +1,6 @@
 const english = {
   "actual": {
+    "lastSync": "Last sync",
     "emptySuggestions": "Nothing to review.",
     "scheduled": "Scheduled payments in Actual Budget",
     "oneOff": "One-time payment",
@@ -111,6 +112,7 @@ const english = {
 
 const dutch = {
   "actual": {
+    "lastSync": "Laatste sync",
     "emptySuggestions": "Geen voorstellen of geplande betalingen.",
     "scheduled": "Geplande betalingen in Actual Budget",
     "oneOff": "Eenmalige betaling",

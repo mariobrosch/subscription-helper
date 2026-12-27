@@ -86,6 +86,7 @@ class ActualPayments:
         self.expenses = {}
         self.scheduled = {}
         self.last_fetch = None
+        self.last_sync = None
         self.source_revision = None
         self.lock = Lock()
 
@@ -132,15 +133,19 @@ class ActualPayments:
             "cert": False if data.get("skip_validate_cert") or cert.upper() == "SKIP" else cert or None,
         }, entry.modified_at
 
+    def record_fetch(self, expenses, scheduled, revision):
+        self.expenses = expenses
+        self.scheduled = scheduled
+        self.source_revision = revision
+        self.last_fetch = monotonic()
+        self.last_sync = dt_util.utcnow().isoformat()
+
     async def configure(self, settings):
         async with self.lock:
             resolved, revision = self.resolve_settings(settings)
             expenses, scheduled = await self.read(resolved)
             await self.save(settings, self.links)
-            self.expenses = expenses
-            self.scheduled = scheduled
-            self.source_revision = revision
-            self.last_fetch = monotonic()
+            self.record_fetch(expenses, scheduled, revision)
 
     async def fetch(self, force=False):
         if not self.settings:
@@ -149,9 +154,8 @@ class ActualPayments:
             settings, revision = self.resolve_settings(self.settings)
             if (force or self.last_fetch is None or revision != self.source_revision
                     or monotonic() - self.last_fetch >= 300):
-                self.expenses, self.scheduled = await self.read(settings)
-                self.source_revision = revision
-                self.last_fetch = monotonic()
+                expenses, scheduled = await self.read(settings)
+                self.record_fetch(expenses, scheduled, revision)
         except Exception:
             self.expenses = {}
             self.scheduled = {}
@@ -249,6 +253,7 @@ class ActualPayments:
                 available = [tx for tx in self.expenses.values() if tx["id"] not in linked]
                 connection.send_result(msg["id"], {
                     "state": state, "transactions": available, "history": self.history(record),
+                    "last_sync": self.last_sync,
                 })
 
         @websocket_api.websocket_command({
@@ -273,6 +278,7 @@ class ActualPayments:
                 ) if state == "ready" else []
             connection.send_result(msg["id"], {
                 "state": state, "suggestions": result, "unknown": unknown, "scheduled": scheduled,
+                "last_sync": self.last_sync,
             })
 
         @websocket_api.websocket_command({

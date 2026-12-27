@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.15";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.16";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -182,6 +182,8 @@ class MySubscriptionsPanel extends HTMLElement {
         @container (max-width:480px) {
           .suggestion-content li { grid-template-columns:minmax(0, 1fr); }
         }
+        [data-actual-settings] time:not([hidden]) { display:block; margin-top:2px; font-size:11px; font-weight:400;
+          color:var(--secondary-text-color); }
         .table-tools { display:flex; flex-wrap:wrap; align-items:center; gap:16px; }
         details[data-columns] { padding:8px 12px; border:1px solid var(--divider-color); border-radius:10px; }
         details summary { cursor:pointer; font-weight:600; }
@@ -213,7 +215,7 @@ class MySubscriptionsPanel extends HTMLElement {
         @media(max-width:500px) { .fields { grid-template-columns:1fr; } }
       </style>
       <main>
-        <header><h1>${escape(t.title)}</h1><div class="table-tools"><button data-actual-settings>Actual Budget</button><button class="primary" data-add>${escape(t.add)}</button></div></header>
+        <header><h1>${escape(t.title)}</h1><div class="table-tools"><button data-actual-settings>Actual Budget<time data-actual-sync hidden></time></button><button class="primary" data-add>${escape(t.add)}</button></div></header>
         <div class="stats">
           <article><small>${escape(t.activeSubscriptions)}</small><strong>${active.length}</strong></article>
           <article><small>${escape(t.monthlyTotal)}</small><strong>${money.format(monthly)}</strong></article>
@@ -256,6 +258,7 @@ class MySubscriptionsPanel extends HTMLElement {
         <dialog aria-labelledby="editor-title"></dialog>
       </main>`;
     this.renderSuggestions();
+    this.renderActualSync();
     this.shadowRoot.querySelector("[data-actual-settings]").onclick = () => this.configureActual();
     for (const button of this.shadowRoot.querySelectorAll("[data-payments]")) {
       button.onclick = () => this.showPayments(button.dataset.payments);
@@ -306,7 +309,26 @@ class MySubscriptionsPanel extends HTMLElement {
     if (this.suggestionRequest !== request) return;
     this.suggestionsLoading = false;
     this.suggestionResult = result;
+    this.updateActualSync(result);
     this.renderSuggestions();
+  }
+
+  updateActualSync(result) {
+    if (result.state === "unconfigured") this.actualLastSync = null;
+    else if (result.last_sync) this.actualLastSync = result.last_sync;
+    this.renderActualSync();
+  }
+
+  renderActualSync() {
+    const time = this.shadowRoot.querySelector("[data-actual-sync]");
+    if (!time) return;
+    time.hidden = !this.actualLastSync;
+    if (time.hidden) return;
+    const formatted = new Intl.DateTimeFormat(this.locale, {
+      dateStyle: "short", timeStyle: "short",
+    }).format(new Date(this.actualLastSync));
+    time.dateTime = this.actualLastSync;
+    time.textContent = `${this.text.actual.lastSync} · ${formatted}`;
   }
 
   renderSuggestions() {
@@ -496,6 +518,7 @@ class MySubscriptionsPanel extends HTMLElement {
     dialog.showModal();
     try {
       const result = await this.actualCommand("transactions", {record_id: recordId});
+      this.updateActualSync(result);
       if (!content.isConnected || !dialog.open) return;
       content.innerHTML = `
         <h3>${escape(t.history)}</h3>
