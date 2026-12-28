@@ -18,5 +18,5 @@
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/mariobrosch/subscription-helper/issues",
   "requirements": ["actualpy==0.21.0"],
-  "version": "2.0.17"
+  "version": "2.0.18"
 }
