@@ -169,7 +169,8 @@ class ActualPayments:
         return "ready"
 
     def suggestions(self, dashboard):
-        return suggestions(dashboard.records(), self.links, self.expenses, dt_util.now().date())
+        expenses = {tx_id: tx for tx_id, tx in self.expenses.items() if tx_id not in self.unlinked}
+        return suggestions(dashboard.records(), self.links, expenses, dt_util.now().date())
 
     async def link_recurring_payments(self, dashboard):
         expenses = {tx_id: tx for tx_id, tx in self.expenses.items() if tx_id not in self.unlinked}
@@ -255,6 +256,7 @@ class ActualPayments:
         @websocket_api.websocket_command({
             vol.Required("type"): prefix + "transactions",
             vol.Required("record_id"): str,
+            vol.Optional("refresh", default=True): bool,
         })
         @websocket_api.require_admin
         @websocket_api.async_response
@@ -265,7 +267,7 @@ class ActualPayments:
                 if record is None:
                     connection.send_error(msg["id"], "not_found", "Subscription no longer exists")
                     return
-                state = await self.fetch(force=True)
+                state = await self.fetch(force=msg["refresh"])
                 linked = {tx_id for payments in self.links.values() for tx_id in payments}
                 available = [tx for tx in self.expenses.values() if tx["id"] not in linked]
                 connection.send_result(msg["id"], {
@@ -273,6 +275,7 @@ class ActualPayments:
                     "historical_matches": [
                         self.public_payment(tx, record["amount"])
                         for tx in historical_matches(record, self.links, available)
+                        if tx["id"] not in self.unlinked
                     ],
                     "last_sync": self.last_sync,
                 })
@@ -426,5 +429,24 @@ class ActualPayments:
                 await self.save(self.settings, links, unlinked=unlinked)
             connection.send_result(msg["id"])
 
-        for command in (settings, configure, configure_entry, transactions, list_suggestions, link, add_subscription, ignore_recurrence, import_schedule):
+        @websocket_api.websocket_command({
+            vol.Required("type"): prefix + "ignore_payment",
+            vol.Required("record_id"): str,
+            vol.Required("transaction_id"): str,
+        })
+        @websocket_api.require_admin
+        @websocket_api.async_response
+        async def ignore_payment(hass, connection, msg):
+            tx_id = msg["transaction_id"]
+            async with self.lock:
+                if (not any(record["id"] == msg["record_id"] for record in dashboard.records())
+                        or tx_id not in self.expenses
+                        or any(tx_id in payments for payments in self.links.values())):
+                    connection.send_error(msg["id"], "not_available", "Transaction no longer available")
+                    return
+                await self.save(self.settings, self.links, unlinked=self.unlinked | {tx_id})
+            connection.send_result(msg["id"])
+
+        for command in (settings, configure, configure_entry, transactions, list_suggestions,
+                        link, add_subscription, ignore_recurrence, import_schedule, ignore_payment):
             websocket_api.async_register_command(self.hass, command)
