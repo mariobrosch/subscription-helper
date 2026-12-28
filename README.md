@@ -63,7 +63,7 @@ Use the dashboard, calendar, and reminders on their own or connect an Actual Bud
 3. For a standalone server, choose **Connect manually**. Enter the **Actual server URL**, **budget name or Sync ID**, and **Actual server password**. For an encrypted budget, also enter the **budget encryption password**.
 4. Select **Save**. Home Assistant checks that it can read the budget before saving the connection.
 
-Use a budget in euros to match the dashboard currency, and make sure the Actual server is reachable from Home Assistant. The integration reads expenses from the past year into memory using a temporary local budget copy. Connection details, payment links, and ignored patterns are stored in Home Assistant. Linking, unlinking, adding, and ignoring proposals have no effect on the transactions saved in Actual Budget.
+Use a budget that matches Home Assistant’s configured currency (EUR if unset), and make sure the Actual server is reachable from Home Assistant. The integration reads expenses from the past year into memory using a temporary local budget copy. Connection details, payment links, and ignored patterns are stored in Home Assistant. Linking, unlinking, adding, and ignoring proposals have no effect on the transactions saved in Actual Budget.
 
 ![Actual Budget setup with the server URL, budget identifier, and password fields](docs/screenshots/actual-budget-settings.png)
 
@@ -112,7 +112,7 @@ Use `subscription_helper.update_options` to update an existing subscription. Ide
 | Field | Value |
 | --- | --- |
 | `end_date` | Contract end date in `YYYY-MM-DD` format |
-| `cost` | Amount in euros per billing period |
+| `cost` | Amount per billing period in the configured currency |
 | `renewal_period` | `none`, `weekly`, `monthly`, or `yearly`. Use the dashboard editor for quarterly or six-month billing. |
 | `provider` | Provider name |
 | `cancellation_period` | Notice period in days |
