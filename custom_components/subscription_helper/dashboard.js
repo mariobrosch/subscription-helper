@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.20";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.21";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -213,6 +213,8 @@ class MySubscriptionsPanel extends HTMLElement {
         .error { color:var(--error-color,#b00020); }
         dialog { box-sizing:border-box; padding:20px; color:inherit; width:min(660px,calc(100% - 24px)); max-height:90dvh; }
         dialog::backdrop { background:#0008; }
+        [data-payment-summary] { margin-top:16px; }
+        [data-payment-summary] .stats { margin:12px 0 16px; }
         .payment-list { list-style:none; padding:0; }
         .payment-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
           gap:12px; margin-block:8px; }
@@ -531,11 +533,28 @@ class MySubscriptionsPanel extends HTMLElement {
     const record = this.records.find((item) => item.id === recordId);
     const dialog = this.shadowRoot.querySelector("dialog");
     dialog.innerHTML = `<h2 id="editor-title">${escape(t.payments)} · ${escape(record.name)}</h2>
+      <div data-payment-summary hidden>
+        <label>${escape(t.statsPeriod)}
+          <select data-payment-period>
+            <option value="year">${escape(t.statsPastYear)}</option>
+            <option value="all">${escape(t.statsAllTime)}</option>
+          </select>
+        </label>
+        <div class="stats" role="status">
+          <article><small>${escape(t.statsCount)}</small><strong data-payment-count></strong></article>
+          <article><small>${escape(t.statsTotal)}</small><strong data-payment-total></strong></article>
+        </div>
+      </div>
       <p class="error" role="alert" hidden></p><div data-content role="status">${escape(t.loading)}</div>
       <div class="actions"><button type="button" data-close>${escape(cancel)}</button></div>`;
     const content = dialog.querySelector("[data-content]");
     const error = dialog.querySelector(".error");
     const close = dialog.querySelector("[data-close]");
+    const summary = dialog.querySelector("[data-payment-summary]");
+    const period = summary.querySelector("[data-payment-period]");
+    const count = summary.querySelector("[data-payment-count]");
+    const total = summary.querySelector("[data-payment-total]");
+    const number = new Intl.NumberFormat(this.locale);
     let busy = false;
     let changed = false;
     const isOutsideDialog = (event) => {
@@ -572,6 +591,23 @@ class MySubscriptionsPanel extends HTMLElement {
       const searchTerm = content.querySelector("[data-search]")?.value ?? "";
       const scrollTop = dialog.scrollTop;
       const matches = result.historical_matches ?? [];
+      const updateSummary = () => {
+        const now = new Date();
+        const year = now.getFullYear();
+        const month = now.getMonth();
+        const day = now.getDate();
+        const lastDayOfStartMonth = new Date(Date.UTC(year - 1, month + 1, 0)).getUTCDate();
+        const from = new Date(Date.UTC(year - 1, month, Math.min(day, lastDayOfStartMonth)))
+          .toISOString().slice(0, 10);
+        const through = new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
+        const payments = period.value === "all" ? result.history
+          : result.history.filter(({date}) => date >= from && date <= through);
+        count.textContent = number.format(payments.length);
+        total.textContent = this.money.format(payments.reduce((sum, payment) => sum + payment.cents, 0) / 100);
+      };
+      period.onchange = updateSummary;
+      updateSummary();
+      summary.hidden = false;
       content.innerHTML = `
         <h3>${escape(t.history)}</h3>
         ${result.history.length ? `<ul class="payment-list">${result.history.map((payment) =>
