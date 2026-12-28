@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.22";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.23";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -529,6 +529,28 @@ class MySubscriptionsPanel extends HTMLElement {
     }
   }
 
+  showDismissibleDialog(dialog) {
+    const isOutsideDialog = (event) => {
+      if (event.target !== dialog) return false;
+      const {left, top, right, bottom} = dialog.getBoundingClientRect();
+      return event.clientX < left || event.clientX > right
+        || event.clientY < top || event.clientY > bottom;
+    };
+    let pointerStartedOutside = false;
+    const trackPointer = (event) => { pointerStartedOutside = isOutsideDialog(event); };
+    const closeFromBackdrop = (event) => {
+      if (pointerStartedOutside && isOutsideDialog(event)) dialog.close();
+      pointerStartedOutside = false;
+    };
+    dialog.addEventListener("pointerdown", trackPointer);
+    dialog.addEventListener("click", closeFromBackdrop);
+    dialog.addEventListener("close", () => {
+      dialog.removeEventListener("pointerdown", trackPointer);
+      dialog.removeEventListener("click", closeFromBackdrop);
+    }, {once: true});
+    dialog.showModal();
+  }
+
   async showPayments(recordId) {
     const {actual: t, cancel} = this.text;
     const record = this.records.find((item) => item.id === recordId);
@@ -558,32 +580,16 @@ class MySubscriptionsPanel extends HTMLElement {
     const number = new Intl.NumberFormat(this.locale);
     let busy = false;
     let changed = false;
-    const isOutsideDialog = (event) => {
-      if (event.target !== dialog) return false;
-      const {left, top, right, bottom} = dialog.getBoundingClientRect();
-      return event.clientX < left || event.clientX > right
-        || event.clientY < top || event.clientY > bottom;
-    };
-    let pointerStartedOutside = false;
-    const trackPointer = (event) => { pointerStartedOutside = isOutsideDialog(event); };
-    const closeFromBackdrop = (event) => {
-      if (pointerStartedOutside && isOutsideDialog(event)) dialog.close();
-      pointerStartedOutside = false;
-    };
     const refreshDashboard = () => {
       if (!changed) return;
       changed = false;
       this.load({keepDialogOpen: true});
     };
     close.onclick = () => dialog.close();
-    dialog.addEventListener("pointerdown", trackPointer);
-    dialog.addEventListener("click", closeFromBackdrop);
     dialog.addEventListener("close", () => {
-      dialog.removeEventListener("pointerdown", trackPointer);
-      dialog.removeEventListener("click", closeFromBackdrop);
       if (!busy) refreshDashboard();
     }, {once: true});
-    dialog.showModal();
+    this.showDismissibleDialog(dialog);
 
     const updatePayments = async (refresh, focusIndex) => {
       const result = await this.actualCommand("transactions", {record_id: recordId, refresh});
@@ -746,8 +752,8 @@ class MySubscriptionsPanel extends HTMLElement {
       error.hidden = true;
       try {
         await this.client.callWS(command);
-        dialog.close();
-        await this.load();
+        if (form.isConnected && dialog.open) dialog.close();
+        await this.load({keepDialogOpen: true});
       } catch {
         error.textContent = t.saveError;
         error.hidden = false;
@@ -764,7 +770,7 @@ class MySubscriptionsPanel extends HTMLElement {
         }
       };
     }
-    dialog.showModal();
+    this.showDismissibleDialog(dialog);
   }
 }
 
