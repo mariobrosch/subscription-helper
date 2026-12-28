@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from .actual_schedules import read_schedules
 from .const import DOMAIN
-from .payment_suggestions import recurrence_key, suggestions, unknown_recurrences
+from .payment_suggestions import historical_matches, recurrence_key, suggestions, unknown_recurrences
 from .schedule import validate
 
 ACTUAL_DOMAIN = "actualbudget"
@@ -270,6 +270,10 @@ class ActualPayments:
                 available = [tx for tx in self.expenses.values() if tx["id"] not in linked]
                 connection.send_result(msg["id"], {
                     "state": state, "transactions": available, "history": self.history(record),
+                    "historical_matches": [
+                        self.public_payment(tx, record["amount"])
+                        for tx in historical_matches(record, self.links, available)
+                    ],
                     "last_sync": self.last_sync,
                 })
 
