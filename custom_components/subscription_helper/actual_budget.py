@@ -83,6 +83,7 @@ class ActualPayments:
         self.settings = {}
         self.links = {}
         self.ignored = set()
+        self.unlinked = set()
         self.expenses = {}
         self.scheduled = {}
         self.last_fetch = None
@@ -95,15 +96,19 @@ class ActualPayments:
         self.settings = data.get("settings", {})
         self.links = data.get("links", {})
         self.ignored = {tuple(key) for key in data.get("ignored", [])}
+        self.unlinked = set(data.get("unlinked", []))
 
-    async def save(self, settings, links, *, ignored=None):
+    async def save(self, settings, links, *, ignored=None, unlinked=None):
         ignored = self.ignored if ignored is None else ignored
+        unlinked = self.unlinked if unlinked is None else unlinked
         await self.store.async_save({
             "settings": settings, "links": links, "ignored": sorted(ignored),
+            "unlinked": sorted(unlinked),
         })
         self.settings = settings
         self.links = links
         self.ignored = ignored
+        self.unlinked = unlinked
 
     async def read(self, settings):
         return await self.hass.async_add_executor_job(
@@ -165,6 +170,18 @@ class ActualPayments:
 
     def suggestions(self, dashboard):
         return suggestions(dashboard.records(), self.links, self.expenses, dt_util.now().date())
+
+    async def link_recurring_payments(self, dashboard):
+        expenses = {tx_id: tx for tx_id, tx in self.expenses.items() if tx_id not in self.unlinked}
+        links = dict(self.links)
+        for record, tx in suggestions(dashboard.records(), links, expenses, dt_util.now().date()):
+            if self.public_payment(tx, record["amount"])["difference_cents"] == 0:
+                record_id = record["id"]
+                links[record_id] = links.get(record_id, {}) | {tx["id"]: tx}
+        if links == self.links:
+            return False
+        await self.save(self.settings, links)
+        return True
 
     def unknown_recurrences(self, dashboard):
         return unknown_recurrences(
@@ -265,6 +282,7 @@ class ActualPayments:
         async def list_suggestions(hass, connection, msg):
             async with self.lock:
                 state = await self.fetch(force=msg["refresh"])
+                changed = state == "ready" and await self.link_recurring_payments(dashboard)
                 result = [
                     dict(self.public_payment(tx, record["amount"]),
                          record_id=record["id"], name=record["name"], expected=record["amount"])
@@ -276,8 +294,11 @@ class ActualPayments:
                     (item for item in self.scheduled.values() if item["id"] not in imported),
                     key=lambda item: (item["date"], item["name"]),
                 ) if state == "ready" else []
+            if changed:
+                await dashboard.refresh()
             connection.send_result(msg["id"], {
                 "state": state, "suggestions": result, "unknown": unknown, "scheduled": scheduled,
+                "records": dashboard.public_records() if changed else None,
                 "last_sync": self.last_sync,
             })
 
@@ -397,7 +418,8 @@ class ActualPayments:
                     links[record_id] = payments
                 else:
                     links.pop(record_id, None)
-                await self.save(self.settings, links)
+                unlinked = self.unlinked - {tx_id} if msg["linked"] else self.unlinked | {tx_id}
+                await self.save(self.settings, links, unlinked=unlinked)
             connection.send_result(msg["id"])
 
         for command in (settings, configure, configure_entry, transactions, list_suggestions, link, add_subscription, ignore_recurrence, import_schedule):

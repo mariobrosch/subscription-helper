@@ -314,6 +314,10 @@ class MySubscriptionsPanel extends HTMLElement {
     this.suggestionsLoading = false;
     this.suggestionResult = result;
     this.updateActualSync(result);
+    if (result.records) {
+      this.records = result.records;
+      this.render();
+    }
     this.renderSuggestions();
   }
 

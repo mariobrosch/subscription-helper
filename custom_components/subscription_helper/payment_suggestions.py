@@ -25,7 +25,7 @@ def suggestions(records, links, expenses, today):
     owners = Counter()
     for record in records:
         history = links.get(record["id"])
-        if not history or record["archived"] or not record["auto_renew"] or record["billing_period"] == "none":
+        if not history or record["archived"] or record["billing_period"] == "none":
             continue
         latest = max(history.values(), key=lambda tx: (tx["date"], tx["id"]))
         merchant_key = merchant(latest)
@@ -33,14 +33,15 @@ def suggestions(records, links, expenses, today):
             continue
         last_paid = date.fromisoformat(latest["date"])
         tolerance = timedelta(days=2 if record["billing_period"] == "weekly" else 5)
-        schedule = record if record["payment_date"] else dict(record, payment_date=latest["date"])
+        schedule = dict(record, auto_renew=True, payment_date=record["payment_date"] or latest["date"])
+        end = date.fromisoformat(record["end_date"]) if record.get("end_date") and not record["auto_renew"] else date.max
         due_dates = list(payments(schedule, max(last_paid, cutoff) - tolerance, today + tolerance))
         previous_due = min((due for due in due_dates if abs(due - last_paid) <= tolerance),
                            key=lambda due: abs(due - last_paid), default=last_paid)
         expected = int(Decimal(record["amount"]) * 100) if record["amount"] is not None else None
         candidates = []
         for booked, tx in recent:
-            if booked <= last_paid or merchant(tx) != merchant_key:
+            if booked <= last_paid or booked > end or merchant(tx) != merchant_key:
                 continue
             due = min(due_dates, key=lambda day: abs(day - booked), default=None)
             if due is None or due <= previous_due or abs(due - booked) > tolerance:
