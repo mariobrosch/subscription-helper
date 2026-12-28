@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.21";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.22";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -215,6 +215,7 @@ class MySubscriptionsPanel extends HTMLElement {
         dialog::backdrop { background:#0008; }
         [data-payment-summary] { margin-top:16px; }
         [data-payment-summary] .stats { margin:12px 0 16px; }
+        [data-payment-history] { margin:12px 0; }
         .payment-list { list-style:none; padding:0; }
         .payment-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
           gap:12px; margin-block:8px; }
@@ -589,6 +590,8 @@ class MySubscriptionsPanel extends HTMLElement {
       this.updateActualSync(result);
       if (!content.isConnected || !dialog.open) return;
       const searchTerm = content.querySelector("[data-search]")?.value ?? "";
+      const historyOpen = content.querySelector("[data-payment-history]")?.open;
+      const visiblePaymentButtons = "button:not(details:not([open]) button)";
       const scrollTop = dialog.scrollTop;
       const matches = result.historical_matches ?? [];
       const updateSummary = () => {
@@ -609,11 +612,6 @@ class MySubscriptionsPanel extends HTMLElement {
       updateSummary();
       summary.hidden = false;
       content.innerHTML = `
-        <h3>${escape(t.history)}</h3>
-        ${result.history.length ? `<ul class="payment-list">${result.history.map((payment) =>
-          `<li><span>${escape(this.paymentLabel(payment))}</span>
-            <div class="suggestion-actions"><button type="button" data-unlink="${escape(payment.id)}">${escape(t.unlink)}</button></div></li>`
-        ).join("")}</ul>` : `<p>${escape(t.noPayments)}</p>`}
         ${result.state === "ready" ? `
         <h3>${escape(t.historicalMatches)}</h3>
         ${matches.length ? `<ul class="payment-list">${matches.map((payment) =>
@@ -623,6 +621,15 @@ class MySubscriptionsPanel extends HTMLElement {
               <button type="button" data-link-history="${escape(payment.id)}">${escape(t.link)}</button>
             </div></li>`
         ).join("")}</ul>` : `<p>${escape(t.noHistoricalMatches)}</p>`}
+        ` : ""}
+        <details data-payment-history ${historyOpen ? "open" : ""}>
+          <summary>${escape(t.history)}</summary>
+        ${result.history.length ? `<ul class="payment-list">${result.history.map((payment) =>
+          `<li><span>${escape(this.paymentLabel(payment))}</span>
+            <div class="suggestion-actions"><button type="button" data-unlink="${escape(payment.id)}">${escape(t.unlink)}</button></div></li>`
+        ).join("")}</ul>` : `<p>${escape(t.noPayments)}</p>`}
+        </details>
+        ${result.state === "ready" ? `
         <form>
           <label>${escape(t.search)}<input type="search" data-search></label>
           <label>${escape(t.transaction)}<select name="transaction_id" required></select></label>
@@ -631,7 +638,7 @@ class MySubscriptionsPanel extends HTMLElement {
       const changePayment = async (action, transactionId, fields = {}) => {
         if (busy) return;
         busy = true;
-        const buttons = Array.from(content.querySelectorAll("button"));
+        const buttons = Array.from(content.querySelectorAll(visiblePaymentButtons));
         const focusIndex = buttons.indexOf(this.shadowRoot.activeElement);
         const enabled = buttons.filter((button) => !button.disabled);
         enabled.forEach((button) => { button.disabled = true; });
@@ -684,7 +691,7 @@ class MySubscriptionsPanel extends HTMLElement {
         filter();
       }
       if (focusIndex >= 0) {
-        const buttons = content.querySelectorAll("button:not(:disabled)");
+        const buttons = content.querySelectorAll(`${visiblePaymentButtons}:not(:disabled)`);
         (buttons[focusIndex] ?? buttons[buttons.length - 1]
           ?? content.querySelector("[data-search]"))?.focus({preventScroll: true});
       }
