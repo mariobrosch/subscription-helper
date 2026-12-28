@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.19";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.20";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -115,14 +115,19 @@ class MySubscriptionsPanel extends HTMLElement {
     }
   }
 
-  async load() {
+  async load({keepDialogOpen = false} = {}) {
     try {
       this.records = await this.client.callWS({type: "subscription_helper/dashboard_list"});
       this.loadFailed = false;
     } catch {
       this.loadFailed = true;
     }
-    this.render();
+    const dialog = this.shadowRoot.querySelector("dialog");
+    if (keepDialogOpen && dialog?.open) {
+      dialog.addEventListener("close", () => this.render(), {once: true});
+    } else {
+      this.render();
+    }
     await this.loadSuggestions();
   }
 
@@ -533,14 +538,30 @@ class MySubscriptionsPanel extends HTMLElement {
     const close = dialog.querySelector("[data-close]");
     let busy = false;
     let changed = false;
-    const preventCancel = (event) => {
-      if (busy) event.preventDefault();
+    const isOutsideDialog = (event) => {
+      if (event.target !== dialog) return false;
+      const {left, top, right, bottom} = dialog.getBoundingClientRect();
+      return event.clientX < left || event.clientX > right
+        || event.clientY < top || event.clientY > bottom;
+    };
+    let pointerStartedOutside = false;
+    const trackPointer = (event) => { pointerStartedOutside = isOutsideDialog(event); };
+    const closeFromBackdrop = (event) => {
+      if (pointerStartedOutside && isOutsideDialog(event)) dialog.close();
+      pointerStartedOutside = false;
+    };
+    const refreshDashboard = () => {
+      if (!changed) return;
+      changed = false;
+      this.load({keepDialogOpen: true});
     };
     close.onclick = () => dialog.close();
-    dialog.addEventListener("cancel", preventCancel);
+    dialog.addEventListener("pointerdown", trackPointer);
+    dialog.addEventListener("click", closeFromBackdrop);
     dialog.addEventListener("close", () => {
-      dialog.removeEventListener("cancel", preventCancel);
-      if (changed) this.load();
+      dialog.removeEventListener("pointerdown", trackPointer);
+      dialog.removeEventListener("click", closeFromBackdrop);
+      if (!busy) refreshDashboard();
     }, {once: true});
     dialog.showModal();
 
@@ -574,7 +595,6 @@ class MySubscriptionsPanel extends HTMLElement {
       const changePayment = async (action, transactionId, fields = {}) => {
         if (busy) return;
         busy = true;
-        close.disabled = true;
         const buttons = Array.from(content.querySelectorAll("button"));
         const focusIndex = buttons.indexOf(this.shadowRoot.activeElement);
         const enabled = buttons.filter((button) => !button.disabled);
@@ -590,8 +610,8 @@ class MySubscriptionsPanel extends HTMLElement {
           enabled.forEach((button) => { button.disabled = false; });
           buttons[focusIndex]?.focus({preventScroll: true});
         } finally {
-          close.disabled = false;
           busy = false;
+          if (!dialog.open || !content.isConnected) refreshDashboard();
         }
       };
       for (const button of content.querySelectorAll("[data-unlink]")) {
