@@ -77,6 +77,8 @@ Use an Actual budget in the same currency as the dashboard, and make sure the Ac
 
 A subscription can have multiple linked payments. Each expense can be linked to one subscription. The table shows the latest linked payment, with the amount captured at linking compared against the subscription's current configured amount. A positive difference means the recorded charge was higher. The difference is available when you set an expected amount for the subscription.
 
+Open a subscription’s **Actual payments** dialog to review suggested payments from the past year. Suggestions match the payee and account of a linked payment or, before any payments are linked, the subscription name or provider and the exact amount. Select **Link payment** beside a suggestion to confirm it. You can also search manually in the same dialog.
+
 ![Actual payments dialog with linked history and a searchable expense selected for linking](docs/screenshots/link-actual-payment.png)
 
 ### Confirm a payment suggestion
