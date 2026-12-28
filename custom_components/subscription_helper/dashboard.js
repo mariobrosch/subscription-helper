@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.17";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.17-1";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -524,13 +524,20 @@ class MySubscriptionsPanel extends HTMLElement {
       const result = await this.actualCommand("transactions", {record_id: recordId});
       this.updateActualSync(result);
       if (!content.isConnected || !dialog.open) return;
+      const matches = result.historical_matches ?? [];
       content.innerHTML = `
         <h3>${escape(t.history)}</h3>
         ${result.history.length ? `<ul>${result.history.map((payment) =>
           `<li>${escape(this.paymentLabel(payment))}
             <button type="button" data-unlink="${escape(payment.id)}">${escape(t.unlink)}</button></li>`
         ).join("")}</ul>` : `<p>${escape(t.noPayments)}</p>`}
-        ${result.state === "ready" ? `<form>
+        ${result.state === "ready" ? `
+        <h3>${escape(t.historicalMatches)}</h3>
+        ${matches.length ? `<ul>${matches.map((payment) =>
+          `<li>${escape(this.paymentLabel(payment))}
+            <button type="button" data-link-history="${escape(payment.id)}">${escape(t.link)}</button></li>`
+        ).join("")}</ul>` : `<p>${escape(t.noHistoricalMatches)}</p>`}
+        <form>
           <label>${escape(t.search)}<input type="search" data-search></label>
           <label>${escape(t.transaction)}<select name="transaction_id" required></select></label>
           <div class="actions"><button class="primary" type="submit">${escape(t.link)}</button></div>
@@ -551,6 +558,9 @@ class MySubscriptionsPanel extends HTMLElement {
       };
       for (const button of content.querySelectorAll("[data-unlink]")) {
         button.onclick = () => changeLink(button.dataset.unlink, false);
+      }
+      for (const button of content.querySelectorAll("[data-link-history]")) {
+        button.onclick = () => changeLink(button.dataset.linkHistory, true);
       }
       const form = content.querySelector("form");
       if (form) {

@@ -55,6 +55,20 @@ def suggestions(records, links, expenses, today):
                   key=lambda item: item[1]["date"], reverse=True)
 
 
+def historical_matches(record, links, available):
+    """Find unlinked expenses for review using a known merchant or payee and amount."""
+    history = links.get(record["id"], {}).values()
+    merchants = {merchant(tx) for tx in history if normalize_payee(tx["payee"])}
+    labels = {normalize_payee(record[key]) for key in ("name", "provider")} - {""}
+    expected = int(Decimal(record["amount"]) * 100) if record["amount"] is not None else None
+    matches = (
+        tx for tx in available
+        if merchant(tx) in merchants
+        or (not merchants and tx["cents"] == expected and normalize_payee(tx["payee"]) in labels)
+    )
+    return sorted(matches, key=lambda tx: (tx["date"], tx["id"]), reverse=True)
+
+
 def recurrence_key(payment):
     return (*merchant(payment), payment["cents"])
 
