@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.18";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.17-1";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
