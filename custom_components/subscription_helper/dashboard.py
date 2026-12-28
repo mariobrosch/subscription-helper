@@ -1,6 +1,8 @@
 """Dashboard and cancellation reminders for the existing subscription entries."""
 
 from asyncio import Lock
+from datetime import timedelta
+import logging
 from pathlib import Path
 
 import voluptuous as vol
@@ -8,14 +10,18 @@ import voluptuous as vol
 from homeassistant.components import calendar, frontend, panel_custom, persistent_notification, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.event import async_track_time_change, async_track_time_interval
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .actual_budget import ActualPayments
 from .const import DOMAIN
 from .schedule import FIELDS, cancellation_deadline, next_payment_date, status, validate
+
+_LOGGER = logging.getLogger(__name__)
+ACTUAL_SYNC_INTERVAL = timedelta(minutes=5)
 
 DASHBOARD = f"{DOMAIN}_dashboard"
 CHANGE_SIGNAL = f"{DOMAIN}_changed"
@@ -83,6 +89,25 @@ class Dashboard:
         )
         return result["result"]
 
+    async def sync_actual_payments(self, now=None):
+        """Fetch and link recurring Actual payments without a dashboard request."""
+        async with self.actual.lock:
+            state = await self.actual.fetch(force=True)
+            changed = state == "ready" and await self.actual.link_recurring_payments(self)
+        if changed:
+            async_dispatcher_send(self.hass, CHANGE_SIGNAL)
+        if state == "ready":
+            _LOGGER.info("Actual Budget background sync completed; new links: %s", changed)
+        elif state == "unavailable":
+            _LOGGER.warning("Actual Budget background sync could not fetch transactions")
+
+    @callback
+    def start_actual_sync(self, event=None):
+        async_track_time_interval(self.hass, self.sync_actual_payments, ACTUAL_SYNC_INTERVAL)
+        self.hass.async_create_background_task(
+            self.sync_actual_payments(), f"{DOMAIN} Actual Budget startup sync"
+        )
+
     async def refresh(self, now=None):
         async_dispatcher_send(self.hass, CHANGE_SIGNAL)
         today = dt_util.now().date()
@@ -132,8 +157,10 @@ async def async_setup_dashboard(hass):
     async_track_time_change(hass, dashboard.refresh, hour=0, minute=0, second=0)
     if hass.is_running:
         await dashboard.refresh()
+        dashboard.start_actual_sync()
     else:
         hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, dashboard.refresh)
+        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, dashboard.start_actual_sync)
 
 
 async def async_refresh_dashboard(hass):
