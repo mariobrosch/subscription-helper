@@ -36,7 +36,7 @@ const english = {
     "transaction": "Expense",
     "link": "Link payment",
     "configureFirst": "Set up the connection using the Actual Budget button.",
-    "linkError": "Could not change the link. Reopen this window to refresh transactions.",
+    "linkError": "Could not update the payment list. Reopen this window to refresh transactions.",
     "select": "Select an expense",
     "noResults": "No matching expenses"
   },
@@ -150,7 +150,7 @@ const dutch = {
     "transaction": "Afschrijving",
     "link": "Betaling koppelen",
     "configureFirst": "Stel de verbinding in via de knop Actual Budget.",
-    "linkError": "De koppeling kon niet worden gewijzigd. Open dit venster opnieuw om transacties te verversen.",
+    "linkError": "De betalingslijst kon niet worden bijgewerkt. Open dit venster opnieuw om transacties te verversen.",
     "select": "Kies een afschrijving",
     "noResults": "Geen passende afschrijvingen"
   },

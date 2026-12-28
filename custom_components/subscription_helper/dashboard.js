@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.18";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.19";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -208,6 +208,14 @@ class MySubscriptionsPanel extends HTMLElement {
         .error { color:var(--error-color,#b00020); }
         dialog { box-sizing:border-box; padding:20px; color:inherit; width:min(660px,calc(100% - 24px)); max-height:90dvh; }
         dialog::backdrop { background:#0008; }
+        .payment-list { list-style:none; padding:0; }
+        .payment-list li { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+          gap:12px; margin-block:8px; }
+        .payment-list li > span { overflow-wrap:anywhere; }
+        .payment-list .suggestion-actions { max-width:100%; }
+        @media (max-width:480px) {
+          .payment-list li { grid-template-columns:minmax(0,1fr); gap:4px; }
+        }
         form { margin-top:16px; }
         fieldset { border:0; margin:12px 0 0; padding:0; min-width:0; }
         .fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
@@ -522,49 +530,78 @@ class MySubscriptionsPanel extends HTMLElement {
       <div class="actions"><button type="button" data-close>${escape(cancel)}</button></div>`;
     const content = dialog.querySelector("[data-content]");
     const error = dialog.querySelector(".error");
-    dialog.querySelector("[data-close]").onclick = () => dialog.close();
+    const close = dialog.querySelector("[data-close]");
+    let busy = false;
+    let changed = false;
+    const preventCancel = (event) => {
+      if (busy) event.preventDefault();
+    };
+    close.onclick = () => dialog.close();
+    dialog.addEventListener("cancel", preventCancel);
+    dialog.addEventListener("close", () => {
+      dialog.removeEventListener("cancel", preventCancel);
+      if (changed) this.load();
+    }, {once: true});
     dialog.showModal();
-    try {
-      const result = await this.actualCommand("transactions", {record_id: recordId});
+
+    const updatePayments = async (refresh, focusIndex) => {
+      const result = await this.actualCommand("transactions", {record_id: recordId, refresh});
       this.updateActualSync(result);
       if (!content.isConnected || !dialog.open) return;
+      const searchTerm = content.querySelector("[data-search]")?.value ?? "";
+      const scrollTop = dialog.scrollTop;
       const matches = result.historical_matches ?? [];
       content.innerHTML = `
         <h3>${escape(t.history)}</h3>
-        ${result.history.length ? `<ul>${result.history.map((payment) =>
-          `<li>${escape(this.paymentLabel(payment))}
-            <button type="button" data-unlink="${escape(payment.id)}">${escape(t.unlink)}</button></li>`
+        ${result.history.length ? `<ul class="payment-list">${result.history.map((payment) =>
+          `<li><span>${escape(this.paymentLabel(payment))}</span>
+            <div class="suggestion-actions"><button type="button" data-unlink="${escape(payment.id)}">${escape(t.unlink)}</button></div></li>`
         ).join("")}</ul>` : `<p>${escape(t.noPayments)}</p>`}
         ${result.state === "ready" ? `
         <h3>${escape(t.historicalMatches)}</h3>
-        ${matches.length ? `<ul>${matches.map((payment) =>
-          `<li>${escape(this.paymentLabel(payment))}
-            <button type="button" data-link-history="${escape(payment.id)}">${escape(t.link)}</button></li>`
+        ${matches.length ? `<ul class="payment-list">${matches.map((payment) =>
+          `<li><span>${escape(this.paymentLabel(payment))}</span>
+            <div class="suggestion-actions">
+              <button type="button" data-ignore-history="${escape(payment.id)}">${escape(t.ignore)}</button>
+              <button type="button" data-link-history="${escape(payment.id)}">${escape(t.link)}</button>
+            </div></li>`
         ).join("")}</ul>` : `<p>${escape(t.noHistoricalMatches)}</p>`}
         <form>
           <label>${escape(t.search)}<input type="search" data-search></label>
           <label>${escape(t.transaction)}<select name="transaction_id" required></select></label>
           <div class="actions"><button class="primary" type="submit">${escape(t.link)}</button></div>
         </form>` : `<p>${escape(result.state === "unconfigured" ? t.configureFirst : t.connectionError)}</p>`}`;
-      const changeLink = async (transactionId, linked) => {
-        const buttons = Array.from(content.querySelectorAll("button")).filter((button) => !button.disabled);
-        buttons.forEach((button) => { button.disabled = true; });
+      const changePayment = async (action, transactionId, fields = {}) => {
+        if (busy) return;
+        busy = true;
+        close.disabled = true;
+        const buttons = Array.from(content.querySelectorAll("button"));
+        const focusIndex = buttons.indexOf(this.shadowRoot.activeElement);
+        const enabled = buttons.filter((button) => !button.disabled);
+        enabled.forEach((button) => { button.disabled = true; });
         error.hidden = true;
         try {
-          await this.actualCommand("link", {record_id: recordId, transaction_id: transactionId, linked});
-          if (content.isConnected) dialog.close();
-          await this.load();
+          await this.actualCommand(action, {record_id: recordId, transaction_id: transactionId, ...fields});
+          changed = true;
+          await updatePayments(false, focusIndex);
         } catch {
           error.textContent = t.linkError;
           error.hidden = false;
-          buttons.forEach((button) => { button.disabled = false; });
+          enabled.forEach((button) => { button.disabled = false; });
+          buttons[focusIndex]?.focus({preventScroll: true});
+        } finally {
+          close.disabled = false;
+          busy = false;
         }
       };
       for (const button of content.querySelectorAll("[data-unlink]")) {
-        button.onclick = () => changeLink(button.dataset.unlink, false);
+        button.onclick = () => changePayment("link", button.dataset.unlink, {linked: false});
       }
       for (const button of content.querySelectorAll("[data-link-history]")) {
-        button.onclick = () => changeLink(button.dataset.linkHistory, true);
+        button.onclick = () => changePayment("link", button.dataset.linkHistory, {linked: true});
+      }
+      for (const button of content.querySelectorAll("[data-ignore-history]")) {
+        button.onclick = () => changePayment("ignore_payment", button.dataset.ignoreHistory);
       }
       const form = content.querySelector("form");
       if (form) {
@@ -585,10 +622,21 @@ class MySubscriptionsPanel extends HTMLElement {
         select.onchange = () => { submit.disabled = !select.value; };
         form.onsubmit = (event) => {
           event.preventDefault();
-          if (!submit.disabled) changeLink(select.value, true);
+          if (!submit.disabled) changePayment("link", select.value, {linked: true});
         };
+        search.value = searchTerm;
         filter();
       }
+      if (focusIndex >= 0) {
+        const buttons = content.querySelectorAll("button:not(:disabled)");
+        (buttons[focusIndex] ?? buttons[buttons.length - 1]
+          ?? content.querySelector("[data-search]"))?.focus({preventScroll: true});
+      }
+      dialog.scrollTop = scrollTop;
+    };
+
+    try {
+      await updatePayments(true);
     } catch {
       content.textContent = t.connectionError;
     }
