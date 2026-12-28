@@ -174,4 +174,6 @@ entities:
 
 Report bugs and request features in [GitHub Issues](https://github.com/mariobrosch/subscription-helper/issues). Include your Home Assistant and Subscription Helper versions and remove any private account details from logs or screenshots.
 
+Thanks to [@danbloor](https://github.com/danbloor) for suggesting that the dashboard use Home Assistant’s currency, and to [@krzysiek2788](https://github.com/krzysiek2788), [@mariobrosch](https://github.com/mariobrosch), and everyone who has reported issues or suggested improvements.
+
 Released under the [MIT License](LICENSE).
