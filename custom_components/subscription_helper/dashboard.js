@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.16";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.17";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -51,6 +51,8 @@ class MySubscriptionsPanel extends HTMLElement {
   set hass(hass) {
     this.client = hass;
     const locale = subscriptionLocale(hass);
+    const configuredCurrency = hass.config?.currency;
+    const currency = /^[a-z]{3}$/i.test(configuredCurrency) ? configuredCurrency.toUpperCase() : "EUR";
     const key = `subscription-helper:table:${hass.user?.id || "default"}`;
     const firstRender = this.locale === undefined;
     if (key !== this.preferenceKey) {
@@ -60,10 +62,12 @@ class MySubscriptionsPanel extends HTMLElement {
       } catch {
         this.columns = normalizeColumns();
       }
-    } else if (locale === this.locale) {
+    } else if (locale === this.locale && currency === this.currency) {
       return;
     }
     this.locale = locale;
+    this.currency = currency;
+    this.money = new Intl.NumberFormat(locale, {style: "currency", currency});
     this.text = subscriptionTranslations(locale);
     this.render();
     if (firstRender) this.load();
@@ -124,7 +128,7 @@ class MySubscriptionsPanel extends HTMLElement {
 
   render() {
     const t = this.text;
-    const money = new Intl.NumberFormat(this.locale, {style: "currency", currency: "EUR"});
+    const money = this.money;
     const date = new Intl.DateTimeFormat(this.locale, {
       day: "numeric", month: "short", year: "numeric", timeZone: "UTC"
     });
@@ -338,7 +342,7 @@ class MySubscriptionsPanel extends HTMLElement {
     const result = this.suggestionResult;
     section.hidden = !this.suggestionsLoading && (!result || result.state === "unconfigured");
     if (section.hidden) return;
-    const money = new Intl.NumberFormat(this.locale, {style: "currency", currency: "EUR"});
+    const money = this.money;
     const ready = !this.suggestionsLoading && result?.state === "ready";
     const hasSuggestions = ready && (result.suggestions.length || result.unknown.length || result.scheduled.length);
     const status = this.suggestionsLoading ? t.loading
@@ -419,7 +423,7 @@ class MySubscriptionsPanel extends HTMLElement {
   }
 
   paymentLabel(payment) {
-    const money = new Intl.NumberFormat(this.locale, {style: "currency", currency: "EUR"});
+    const money = this.money;
     const date = new Intl.DateTimeFormat(this.locale, {dateStyle: "medium", timeZone: "UTC"});
     const difference = payment.difference_cents;
     const label = difference == null ? "" : ` · ${this.text.actual.difference} ${difference > 0 ? "+" : ""}${money.format(difference / 100)}`;
@@ -431,7 +435,7 @@ class MySubscriptionsPanel extends HTMLElement {
     const {actual: t, cancel, save} = this.text;
     const dialog = this.shadowRoot.querySelector("dialog");
     dialog.innerHTML = `<h2 id="editor-title">Actual Budget</h2>
-      <p>${escape(t.euro)}</p>
+      <p>${escape(t.budgetCurrency.replace("{currency}", this.currency))}</p>
       <form>
       <label>${escape(t.connectionMethod)}
         <select name="method" disabled>
@@ -581,7 +585,7 @@ class MySubscriptionsPanel extends HTMLElement {
     const dialog = this.shadowRoot.querySelector("dialog");
     dialog.innerHTML = `<h2 id="editor-title">${escape(record ? t.editTitle : t.add)}</h2>
       <form><div class="fields">${fields.map(([name, type]) => {
-        const label = escape(t.fields[name]);
+        const label = escape(t.fields[name].replace("{currency}", this.currency));
         if (type === "period") return `<label>${label}<select name="${name}">${Object.entries(t.periods).map(
           ([key, text]) => `<option value="${key}">${escape(text)}</option>`).join("")}</select></label>`;
         if (type === "icon") return `<label>${label}<input name="${name}" type="text"
