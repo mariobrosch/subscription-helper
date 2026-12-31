@@ -25,6 +25,16 @@ After installation via HACS:
 3. Search for **Subscription Helper**
 4. Open **Mijn abonnementen** in the sidebar to manage subscriptions, see upcoming payments and track cancellation deadlines.
 
+## Icons and Actual Budget
+
+When adding or editing a subscription, use **Icon** to search the Home Assistant icon picker. Choose an icon or clear the current selection, then select **Save**.
+
+1. Open **My Subscriptions → Actual Budget** and choose an existing integration or connect manually.
+2. Set the maximum difference for automatic linking and select **Save**. The limit applies to all subscriptions and defaults to **5%**. Set **0%** for exact matches.
+3. Reopen **Actual Budget** to see the five latest booked transactions. Transfers, pending transactions and opening balances are excluded.
+4. Use **Actual payments → Link payment** to link the first expense for a recurring subscription. Future matches within the limit can link automatically.
+5. Check the pending count under **Payment suggestions**. Select the orange **Review payment** button in a subscription row to compare the difference with your limit. Select **Confirm match** if the charge is correct.
+
 ## Automation Examples
 
 ### Notification for expiring subscription

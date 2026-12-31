@@ -59,13 +59,16 @@ Home Assistant creates a persistent notification seven days before a cancellatio
 Use the dashboard, calendar, and reminders on their own or connect an Actual Budget server for payment matching. The payment suggestion section appears once a budget is connected.
 
 1. Open **My Subscriptions → Actual Budget**.
-2. Choose **Use an existing integration** and select a configured **Actual Budget** integration in Home Assistant. My Subscriptions reads its connection details from Home Assistant and saves only the selection.
+2. Choose **Use an existing integration** and select a configured **Actual Budget** integration in Home Assistant. My Subscriptions reads its connection details from Home Assistant and saves the selected integration and matching preference.
 3. For a standalone server, choose **Connect manually**. Enter the **Actual server URL**, **budget name or Sync ID**, and **Actual server password**. For an encrypted budget, also enter the **budget encryption password**.
-4. Select **Save**. Home Assistant checks that it can read the budget before saving the connection.
+4. Set **Maximum difference for automatic linking (%)** for all subscriptions. The default is **5%**, including for existing connections after upgrading. Enter **0** for exact matches.
+5. Select **Save**. Home Assistant checks that it can read the budget before saving the connection.
+
+Reopen **Actual Budget** to see up to five recent booked transactions from the past year, including income and expenses. Each entry shows the payee, date, account and signed amount. Transfers, pending transactions and opening balances are excluded. The preview can reuse data for up to five minutes. Select **Refresh** under **Payment suggestions** before reopening the dialog to fetch the latest data.
 
 The dashboard uses Home Assistant’s configured currency to format amounts, with EUR as the fallback. This setting only affects how amounts are displayed. Changing the currency leaves the numeric amounts unchanged and does not apply exchange rates.
 
-Use an Actual budget in the same currency as the dashboard, and make sure the Actual server is reachable from Home Assistant. The integration reads expenses from the past year into memory using a temporary local budget copy. Connection details, payment links, and ignored patterns are stored in Home Assistant. Linking, unlinking, adding, and ignoring proposals have no effect on the transactions saved in Actual Budget.
+Use an Actual budget in the same currency as the dashboard, and make sure the Actual server is reachable from Home Assistant. The integration reads transactions from the past year into memory using a temporary local budget copy. Connection details, payment links, and ignored patterns are stored in Home Assistant. Linking, unlinking, adding, and ignoring proposals have no effect on the transactions saved in Actual Budget.
 
 ![Actual Budget setup with the server URL, budget identifier, and password fields](docs/screenshots/actual-budget-settings.png)
 
@@ -85,9 +88,11 @@ Open a subscription’s **Actual payments** dialog to review suggested payments 
 
 Once you link a payment for a recurring subscription, **Payment suggestions** looks for a recent expense from the same payee and account near a scheduled billing date. If there is no payment date, the most recent linked payment anchors the schedule. The amount helps rank candidates, so a charge can still be suggested after a price change. Ambiguous matches are left for manual linking.
 
-In **Actual Budget**, set the maximum difference for automatic linking across all subscriptions (default 5%). A matching recurring payment within this percentage of the subscription price, including the boundary, links automatically. Set 0% for exact amounts. Larger differences require confirmation.
+For a €20 subscription with a 5% limit, a matching charge from €19 through €21 links automatically. A €22 charge is 10% higher and requires confirmation.
 
-Review the paid amount, expected amount, and difference. Select **Confirm match** to link the suggested expense. Use **Edit** separately if you want to change the subscription's expected price. Select **Refresh** to fetch current expenses and update both suggestion lists.
+1. Look for the orange **Review payment** button in the subscription row. Select it to jump to the matching proposal. The **Payment suggestions** count includes only payments awaiting confirmation.
+2. Under **Manual confirmation required**, compare the payee, date, paid amount and expected amount. For a positive subscription price, the dashboard also shows the percentage difference and your configured limit.
+3. Select **Confirm match** if the payment belongs to this subscription. The count updates and the warning clears when there are no more proposals for that row. To change the expected price, select **Edit** separately.
 
 ### Add or ignore a possible missing subscription
 
