@@ -1,5 +1,6 @@
 const english = {
   "actual": {
+    "tolerance": "Maximum difference for automatic linking (%)",
     "recent": "Latest 5 transactions",
     "noRecent": "No transactions found.",
     "lastSync": "Last sync",
@@ -110,6 +111,7 @@ const english = {
 
 const dutch = {
   "actual": {
+    "tolerance": "Maximale afwijking voor automatisch koppelen (%)",
     "recent": "Laatste 5 transacties",
     "noRecent": "Geen transacties gevonden.",
     "lastSync": "Laatste sync",

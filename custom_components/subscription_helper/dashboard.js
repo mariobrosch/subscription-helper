@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.25";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.26";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -466,6 +466,9 @@ class MySubscriptionsPanel extends HTMLElement {
         <label>${escape(t.password)}<input name="password" type="password" autocomplete="off" required></label>
         <label>${escape(t.encryption)}<input name="encryption_password" type="password" autocomplete="off"></label>
       </div></fieldset>
+      <label>${escape(t.tolerance)}
+        <input name="tolerance" type="number" min="0" max="100" step="0.01" required>
+      </label>
       <section data-recent hidden>
         <h3>${escape(t.recent)}</h3>
         <div aria-live="polite">${escape(t.loading)}</div>
@@ -482,13 +485,17 @@ class MySubscriptionsPanel extends HTMLElement {
     const manualFields = form.querySelector("[data-manual]");
     const recent = form.querySelector("[data-recent]");
     let active;
+    let sameConnection = false;
     const syncMethod = () => {
       const manual = method.value === "manual";
       integrationFields.hidden = integrationFields.disabled = manual;
       manualFields.hidden = manualFields.disabled = !manual;
-      recent.hidden = !active?.configured || (manual
-        ? !!active.entry_id || ["url", "budget"].some((key) => form.elements.namedItem(key).value !== active[key])
-        : entry.value !== active.entry_id);
+      sameConnection = !!active?.configured && (manual
+        ? !active.entry_id && ["url", "budget"].every((key) => form.elements.namedItem(key).value === active[key])
+        : entry.value === active.entry_id);
+      recent.hidden = !sameConnection;
+      form.elements.namedItem("password").required = !sameConnection
+        || !!form.elements.namedItem("encryption_password").value;
       submit.disabled = !manual && !entry.value;
     };
     method.onchange = entry.onchange = manualFields.oninput = syncMethod;
@@ -499,7 +506,12 @@ class MySubscriptionsPanel extends HTMLElement {
       submit.disabled = true;
       try {
         const {method, ...settings} = Object.fromEntries(new FormData(form));
-        await this.actualCommand(method === "manual" ? "configure" : "configure_entry", settings);
+        settings.tolerance = Number(settings.tolerance);
+        if (sameConnection && !settings.password && !settings.encryption_password) {
+          await this.actualCommand("set_tolerance", {tolerance: settings.tolerance});
+        } else {
+          await this.actualCommand(method === "manual" ? "configure" : "configure_entry", settings);
+        }
         if (form.isConnected) dialog.close();
         await this.loadSuggestions();
       } catch {
@@ -524,6 +536,7 @@ class MySubscriptionsPanel extends HTMLElement {
       method.options[0].disabled = !settings.entries.length && !settings.entry_id;
       method.value = settings.entry_id || (!settings.configured && settings.entries.length)
         ? "integration" : "manual";
+      form.elements.namedItem("tolerance").value = settings.tolerance;
       active = settings;
       method.disabled = false;
       syncMethod();

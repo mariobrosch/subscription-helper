@@ -85,6 +85,8 @@ Open a subscription’s **Actual payments** dialog to review suggested payments 
 
 Once you link a payment for a recurring subscription, **Payment suggestions** looks for a recent expense from the same payee and account near a scheduled billing date. If there is no payment date, the most recent linked payment anchors the schedule. The amount helps rank candidates, so a charge can still be suggested after a price change. Ambiguous matches are left for manual linking.
 
+In **Actual Budget**, set the maximum difference for automatic linking across all subscriptions (default 5%). A matching recurring payment within this percentage of the subscription price, including the boundary, links automatically. Set 0% for exact amounts. Larger differences require confirmation.
+
 Review the paid amount, expected amount, and difference. Select **Confirm match** to link the suggested expense. Use **Edit** separately if you want to change the subscription's expected price. Select **Refresh** to fetch current expenses and update both suggestion lists.
 
 ### Add or ignore a possible missing subscription

@@ -15,10 +15,14 @@ from homeassistant.util import dt as dt_util
 
 from .actual_schedules import read_schedules
 from .const import DOMAIN
-from .payment_suggestions import historical_matches, recurrence_key, suggestions, unknown_recurrences
+from .payment_suggestions import (
+    historical_matches, recurrence_key, suggestions, unknown_recurrences, within_tolerance,
+)
+
 from .schedule import validate
 
 ACTUAL_DOMAIN = "actualbudget"
+DEFAULT_TOLERANCE = 5
 
 
 def server_url(value):
@@ -183,9 +187,10 @@ class ActualPayments:
 
     async def link_recurring_payments(self, dashboard):
         expenses = {tx_id: tx for tx_id, tx in self.expenses.items() if tx_id not in self.unlinked}
+        tolerance = self.settings.get("tolerance", DEFAULT_TOLERANCE)
         links = dict(self.links)
         for record, tx in suggestions(dashboard.records(), links, expenses, dt_util.now().date()):
-            if self.public_payment(tx, record["amount"])["difference_cents"] == 0:
+            if within_tolerance(tx["cents"], record["amount"], tolerance):
                 record_id = record["id"]
                 links[record_id] = links.get(record_id, {}) | {tx["id"]: tx}
         if links == self.links:
@@ -226,6 +231,7 @@ class ActualPayments:
                 "budget": self.settings.get("budget", ""),
                 "entry_id": self.settings.get("entry_id"),
                 "configured": bool(self.settings),
+                "tolerance": self.settings.get("tolerance", DEFAULT_TOLERANCE),
                 "entries": [
                     {"id": entry.entry_id, "title": entry.title}
                     for entry in self.actual_entries()
@@ -243,8 +249,25 @@ class ActualPayments:
                     "transactions": self.recent if state == "ready" else [],
                 })
 
+        percent = vol.All(vol.Any(int, float), vol.Range(min=0, max=100))
+
+        @websocket_api.websocket_command({
+            vol.Required("type"): prefix + "set_tolerance",
+            vol.Required("tolerance"): percent,
+        })
+        @websocket_api.require_admin
+        @websocket_api.async_response
+        async def set_tolerance(hass, connection, msg):
+            async with self.lock:
+                if not self.settings:
+                    connection.send_error(msg["id"], "unconfigured", "No active connection")
+                    return
+                await self.save(self.settings | {"tolerance": msg["tolerance"]}, self.links)
+            connection.send_result(msg["id"])
+
         @websocket_api.websocket_command({
             vol.Required("type"): prefix + "configure",
+            vol.Optional("tolerance"): percent,
             vol.Required("url"): server_url,
             vol.Required("budget"): vol.All(str, vol.Strip, vol.Length(min=1)),
             vol.Required("password"): vol.All(str, vol.Length(min=1)),
@@ -254,18 +277,21 @@ class ActualPayments:
         @websocket_api.async_response
         async def configure(hass, connection, msg):
             settings = {key: msg[key] for key in ("url", "budget", "password", "encryption_password") if key in msg}
-            await configure_connection(connection, msg["id"], settings)
+            await configure_connection(connection, msg, settings)
 
         @websocket_api.websocket_command({
             vol.Required("type"): prefix + "configure_entry",
+            vol.Optional("tolerance"): percent,
             vol.Required("entry_id"): str,
         })
         @websocket_api.require_admin
         @websocket_api.async_response
         async def configure_entry(hass, connection, msg):
-            await configure_connection(connection, msg["id"], {"entry_id": msg["entry_id"]})
+            await configure_connection(connection, msg, {"entry_id": msg["entry_id"]})
 
-        async def configure_connection(connection, message_id, settings):
+        async def configure_connection(connection, msg, settings):
+            message_id = msg["id"]
+            settings["tolerance"] = msg.get("tolerance", self.settings.get("tolerance", DEFAULT_TOLERANCE))
             try:
                 await self.configure(settings)
             except Exception:
@@ -467,6 +493,6 @@ class ActualPayments:
                 await self.save(self.settings, self.links, unlinked=self.unlinked | {tx_id})
             connection.send_result(msg["id"])
 
-        for command in (settings, recent, configure, configure_entry, transactions, list_suggestions,
+        for command in (settings, recent, set_tolerance, configure, configure_entry, transactions, list_suggestions,
                         link, add_subscription, ignore_recurrence, import_schedule, ignore_payment):
             websocket_api.async_register_command(self.hass, command)

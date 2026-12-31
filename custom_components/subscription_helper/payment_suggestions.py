@@ -16,6 +16,14 @@ def merchant(payment):
     return normalize_payee(payment["payee"]), payment["account"]
 
 
+def within_tolerance(cents, amount, percent):
+    """Compare booked and expected amounts without rounding the limit."""
+    if amount is None:
+        return False
+    expected = Decimal(amount) * 100
+    return expected > 0 and abs(cents - expected) * 100 <= expected * Decimal(str(percent))
+
+
 def suggestions(records, links, expenses, today):
     linked = {tx_id for history in links.values() for tx_id in history}
     cutoff = today - timedelta(days=90)
