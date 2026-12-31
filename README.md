@@ -41,7 +41,7 @@ Select **Add subscription** in **My Subscriptions**. Only the name is required. 
 | **Payment date** and **Automatically renew** | Set the first date you want the schedule to use. With automatic renewal enabled, payments recur on the chosen interval. Weekly schedules repeat every seven days. Month-based schedules keep the original day and use the month's last day when needed. With automatic renewal off, the payment date schedules a single event. |
 | **Contract end date** | Drives the end-date sensors. It also provides the date from which a cancellation deadline can be calculated. |
 | **Cancellation deadline** and **Notice period (days)** | A deadline you enter takes precedence. Otherwise, when you enter both a contract end date and a notice period, the integration subtracts the notice period from the end date. |
-| **Provider**, **Category**, and **Icon** | Add context to subscription rows. Categories are free text. For an icon, choose a suggestion or enter an MDI name such as `mdi:music`. |
+| **Provider**, **Category**, and **Icon** | Add context to subscription rows. Categories are free text. For an icon, search the Home Assistant icon picker for an MDI icon such as `mdi:music`. |
 | **Management link**, **Payment method**, **Account or contract number**, **Contract length**, and **Notes** | Store information you need when reviewing, renewing, or cancelling a subscription. |
 
 ![Editing a monthly subscription with its payment date, contract end date, and cancellation notice period](docs/screenshots/subscription-editor.png)

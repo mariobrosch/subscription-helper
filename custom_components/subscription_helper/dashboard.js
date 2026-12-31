@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.23";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.24";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -8,12 +8,6 @@ const fields = [
   ["account_number", "text"], ["contract_length", "text"], ["notes", "textarea"],
   ["auto_renew", "checkbox"]
 ];
-const iconSuggestions = {
-  "mdi:play-circle-outline": "video", "mdi:music": "music", "mdi:cloud-outline": "cloud",
-  "mdi:shield-check-outline": "insurance", "mdi:cellphone": "phone",
-  "mdi:lightning-bolt-outline": "energy", "mdi:dumbbell": "sport",
-  "mdi:gamepad-variant-outline": "gaming", "mdi:newspaper-variant-outline": "news"
-};
 const monthlyFactors = {weekly: 52 / 12, monthly: 1, quarterly: 1 / 3, semiannual: 1 / 6, yearly: 1 / 12};
 const escape = (value) => String(value ?? "").replace(/[&<>"']/g,
   (character) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"})[character]);
@@ -719,11 +713,8 @@ class MySubscriptionsPanel extends HTMLElement {
         const label = escape(t.fields[name].replace("{currency}", this.currency));
         if (type === "period") return `<label>${label}<select name="${name}">${Object.entries(t.periods).map(
           ([key, text]) => `<option value="${key}">${escape(text)}</option>`).join("")}</select></label>`;
-        if (type === "icon") return `<label>${label}<input name="${name}" type="text"
-          list="subscription-icons" placeholder="mdi:music" pattern="mdi:[a-z0-9]+(?:-[a-z0-9]+)*"
-          title="${escape(t.iconHint)}">
-          <datalist id="subscription-icons">${Object.entries(iconSuggestions).map(
-            ([icon, description]) => `<option value="${icon}" label="${escape(t.icons[description])}"></option>`).join("")}</datalist></label>`;
+        if (type === "icon") return `<label data-icon-field>${label}<input name="${name}" type="text"
+          placeholder="mdi:music" pattern="mdi:[a-z0-9]+(?:-[a-z0-9]+)*" title="${escape(t.iconHint)}"></label>`;
         if (type === "textarea") return `<label>${label}<textarea name="${name}" rows="2"></textarea></label>`;
         if (type === "checkbox") return `<label class="check"><input name="${name}" type="checkbox">${label}</label>`;
         return `<label>${label}<input name="${name}" type="${type}" ${name === "name" ? "required autofocus" : ""}
@@ -738,6 +729,31 @@ class MySubscriptionsPanel extends HTMLElement {
       const input = form.elements.namedItem(name);
       if (type === "checkbox") input.checked = !!record?.[name];
       else if (record?.[name] != null) input.value = record[name];
+    }
+    const icon = form.elements.namedItem("status_icon");
+    const mountIconSelector = () => {
+      if (!icon.isConnected || !customElements.get("ha-form")) return;
+      const picker = document.createElement("ha-form");
+      picker.hass = this.client;
+      picker.schema = [{name: "status_icon", selector: {icon: {}}}];
+      picker.computeLabel = () => t.fields.status_icon;
+      picker.data = {status_icon: icon.value};
+      picker.addEventListener("value-changed", (event) => {
+        picker.data = event.detail.value;
+        icon.value = picker.data.status_icon ?? "";
+      });
+      icon.type = "hidden";
+      icon.closest("[data-icon-field]").replaceWith(picker, icon);
+    };
+    // Load the form on fresh panel visits, keeping the text field if unavailable.
+    if (customElements.get("ha-form")) {
+      mountIconSelector();
+    } else {
+      window.loadCardHelpers?.().then(async (helpers) => {
+        const card = helpers.createCardElement({type: "button", entity: "sun.sun"});
+        await card.constructor.getConfigElement?.();
+        mountIconSelector();
+      }).catch(() => {});
     }
     const save = async (archive = !!record?.archived) => {
       if (!form.reportValidity()) return;

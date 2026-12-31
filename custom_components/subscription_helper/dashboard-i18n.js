@@ -103,17 +103,6 @@ const english = {
     "cancellation_due": "Cancellation deadline approaching",
     "expired": "Expired",
     "archived": "Archived"
-  },
-  "icons": {
-    "video": "Video",
-    "music": "Music",
-    "cloud": "Cloud",
-    "insurance": "Insurance",
-    "phone": "Phone",
-    "energy": "Energy",
-    "sport": "Sports",
-    "gaming": "Gaming",
-    "news": "News"
   }
 };
 
@@ -222,17 +211,6 @@ const dutch = {
     "cancellation_due": "Opzegdeadline nabij",
     "expired": "Verlopen",
     "archived": "Gearchiveerd"
-  },
-  "icons": {
-    "video": "Video",
-    "music": "Muziek",
-    "cloud": "Cloud",
-    "insurance": "Verzekering",
-    "phone": "Telefonie",
-    "energy": "Energie",
-    "sport": "Sport",
-    "gaming": "Gaming",
-    "news": "Nieuws"
   }
 };
 
