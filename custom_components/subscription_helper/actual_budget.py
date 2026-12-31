@@ -350,6 +350,7 @@ class ActualPayments:
             if changed:
                 await dashboard.refresh()
             connection.send_result(msg["id"], {
+                "tolerance": self.settings.get("tolerance", DEFAULT_TOLERANCE),
                 "state": state, "suggestions": result, "unknown": unknown, "scheduled": scheduled,
                 "records": dashboard.public_records() if changed else None,
                 "last_sync": self.last_sync,

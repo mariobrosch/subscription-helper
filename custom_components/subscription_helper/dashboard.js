@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.26";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.27";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -172,6 +172,12 @@ class MySubscriptionsPanel extends HTMLElement {
         .list-title { padding:16px; }
         .suggestions { margin-bottom:16px; container-type:inline-size; }
         .suggestions .list-title { padding:8px 16px; gap:8px 12px; }
+        .review-count, .review-warning { background:#ffedd5; color:#903800; font-weight:600;
+          display:inline-block; padding:3px 9px; border-radius:12px; font-size:13px; }
+        .review-warning { margin-bottom:5px; border-radius:5px; }
+        button.review-warning { margin:5px 0 0; border:1px solid #fb923c; }
+        button.review-warning[hidden] { display:none; }
+        .review-detail { display:block; margin-top:4px; font-weight:600; }
         .suggestion-heading { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; }
         [data-refresh-suggestions] { padding:6px 12px; }
         .suggestion-content { display:grid; gap:12px; padding:0 16px 16px; }
@@ -263,7 +269,8 @@ class MySubscriptionsPanel extends HTMLElement {
                 ${escape(this.columnLabel(key))}${sorted ? ` <span aria-hidden="true">${sort.descending ? "↓" : "↑"}</span>` : ""}</button></th>`;
             }).join("")}<th></th></tr></thead>
             <tbody>${visible.map((record) => `<tr>
-              ${columns.map((key) => `<td>${this.renderCell(record, key, money, showDate)}</td>`).join("")}
+              ${columns.map((key, index) => `<td>${this.renderCell(record, key, money, showDate)}
+                ${index === 0 ? `<button hidden class="review-warning" data-review="${escape(record.id)}">${escape(t.actual.review)}</button>` : ""}</td>`).join("")}
               <td><button data-edit="${escape(record.id)}">${escape(t.edit)}</button>
                 <button data-payments="${escape(record.id)}">${escape(t.actual.payments)}</button>
                 ${record.last_payment ? `<small>${escape(t.actual.lastPayment)} · ${escape(this.paymentLabel(record.last_payment))}</small>` : ""}</td>
@@ -355,15 +362,28 @@ class MySubscriptionsPanel extends HTMLElement {
     const {actual: t} = this.text;
     const result = this.suggestionResult;
     section.hidden = !this.suggestionsLoading && (!result || result.state === "unconfigured");
+    const matches = new Map((result?.state === "ready" && !this.suggestionsLoading
+      ? result.suggestions : []).map((payment, index) => [payment.record_id, index]));
+    for (const button of this.shadowRoot.querySelectorAll("[data-review]")) {
+      const index = matches.get(button.dataset.review);
+      button.hidden = index === undefined;
+      button.onclick = () => {
+        const target = section.querySelector(`[data-confirm="${index}"]`);
+        target?.closest("li").scrollIntoView({block: "center"});
+        target?.focus({preventScroll: true});
+      };
+    }
     if (section.hidden) return;
     const money = this.money;
     const ready = !this.suggestionsLoading && result?.state === "ready";
+    const pending = ready ? result.suggestions.length : 0;
     const hasSuggestions = ready && (result.suggestions.length || result.unknown.length || result.scheduled.length);
     const status = this.suggestionsLoading ? t.loading
       : !ready ? t.connectionError : hasSuggestions ? "" : t.emptySuggestions;
     section.innerHTML = `
       <div class="list-title">
         <div class="suggestion-heading"><h2>${escape(t.suggestions)}</h2>
+          ${pending ? `<span class="review-count" role="status">${escape(t.pendingCount.replace("{count}", pending))}</span>` : ""}
           ${status ? `<p class="secondary" role="status">${escape(status)}</p>` : ""}</div>
         <button data-refresh-suggestions ${this.suggestionsLoading ? "disabled" : ""}>${escape(t.refresh)}</button>
       </div>
@@ -371,8 +391,10 @@ class MySubscriptionsPanel extends HTMLElement {
         ${this.suggestionError ? `<p class="error" role="alert">${escape(t.suggestionError)}</p>` : ""}
         ${ready ? `
           ${result.suggestions.length ? `<ul>${result.suggestions.map((payment, index) =>
-            `<li><span><strong>${escape(payment.name)}</strong> · ${escape(this.paymentLabel(payment))}
-              ${payment.expected == null ? "" : ` · ${escape(t.expected)} ${escape(money.format(payment.expected))}`}</span>
+            `<li><span><span class="review-warning">${escape(t.manualReview)}</span><br>
+              <strong>${escape(payment.name)}</strong> · ${escape(this.paymentLabel(payment))}
+              ${payment.expected == null ? "" : ` · ${escape(t.expected)} ${escape(money.format(payment.expected))}`}
+              ${this.reviewDetail(payment, result.tolerance)}</span>
               <button type="button" class="primary" data-confirm="${index}">${escape(t.confirm)}</button></li>`
           ).join("")}</ul>` : ""}
           ${result.unknown.length ? `<h3>${escape(t.unknown)}</h3><ul>${result.unknown.map((payment, index) =>
@@ -434,6 +456,18 @@ class MySubscriptionsPanel extends HTMLElement {
 
   actualCommand(action, fields = {}) {
     return this.client.callWS({type: `subscription_helper/actual_${action}`, ...fields});
+  }
+
+  reviewDetail(payment, tolerance) {
+    const expected = Math.round(Number(payment.expected) * 100);
+    if (!(expected > 0) || payment.difference_cents == null || tolerance == null) return "";
+    const format = (ratio, signDisplay) => ratio.toLocaleString(this.locale, {
+      style: "percent", maximumFractionDigits: 2, signDisplay,
+    });
+    const detail = this.text.actual.deviation
+      .replace("{change}", format(payment.difference_cents / expected, "exceptZero"))
+      .replace("{limit}", format(tolerance / 100, "auto"));
+    return `<span class="review-detail">${escape(detail)}</span>`;
   }
 
   paymentLabel(payment) {
