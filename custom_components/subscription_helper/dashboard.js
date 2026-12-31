@@ -1,4 +1,4 @@
-import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.24";
+import {subscriptionLocale, subscriptionTranslations} from "./dashboard-i18n.js?v=2.0.25";
 
 const fields = [
   ["name", "text"], ["provider", "text"], ["status_icon", "icon"], ["amount", "number"],
@@ -202,7 +202,7 @@ class MySubscriptionsPanel extends HTMLElement {
         td:first-child { min-width:125px; overflow-wrap:anywhere; }
         .subscription-name { display:flex; align-items:center; gap:8px; }
         .subscription-name ha-icon { flex:none; --mdc-icon-size:20px; }
-        td small { display:block; margin-top:4px; }
+        td small, [data-recent] small { display:block; margin-top:4px; }
         .empty, .error { padding:16px; }
         .error { color:var(--error-color,#b00020); }
         dialog { box-sizing:border-box; padding:20px; color:inherit; width:min(660px,calc(100% - 24px)); max-height:90dvh; }
@@ -466,6 +466,10 @@ class MySubscriptionsPanel extends HTMLElement {
         <label>${escape(t.password)}<input name="password" type="password" autocomplete="off" required></label>
         <label>${escape(t.encryption)}<input name="encryption_password" type="password" autocomplete="off"></label>
       </div></fieldset>
+      <section data-recent hidden>
+        <h3>${escape(t.recent)}</h3>
+        <div aria-live="polite">${escape(t.loading)}</div>
+      </section>
       <p class="error" role="alert" hidden></p>
       <div class="actions"><button type="button" data-close>${escape(cancel)}</button>
       <button type="submit" class="primary" disabled>${escape(save)}</button></div></form>`;
@@ -476,13 +480,18 @@ class MySubscriptionsPanel extends HTMLElement {
     const entry = form.elements.namedItem("entry_id");
     const integrationFields = form.querySelector("[data-integration]");
     const manualFields = form.querySelector("[data-manual]");
+    const recent = form.querySelector("[data-recent]");
+    let active;
     const syncMethod = () => {
       const manual = method.value === "manual";
       integrationFields.hidden = integrationFields.disabled = manual;
       manualFields.hidden = manualFields.disabled = !manual;
+      recent.hidden = !active?.configured || (manual
+        ? !!active.entry_id || ["url", "budget"].some((key) => form.elements.namedItem(key).value !== active[key])
+        : entry.value !== active.entry_id);
       submit.disabled = !manual && !entry.value;
     };
-    method.onchange = entry.onchange = syncMethod;
+    method.onchange = entry.onchange = manualFields.oninput = syncMethod;
     form.querySelector("[data-close]").onclick = () => dialog.close();
     form.onsubmit = async (event) => {
       event.preventDefault();
@@ -515,8 +524,27 @@ class MySubscriptionsPanel extends HTMLElement {
       method.options[0].disabled = !settings.entries.length && !settings.entry_id;
       method.value = settings.entry_id || (!settings.configured && settings.entries.length)
         ? "integration" : "manual";
+      active = settings;
       method.disabled = false;
       syncMethod();
+      if (!settings.configured || !form.isConnected) return;
+      const content = recent.querySelector("div");
+      try {
+        const {state, transactions} = await this.actualCommand("recent");
+        if (!form.isConnected) return;
+        if (state !== "ready" || !transactions.length) {
+          content.textContent = state === "ready" ? t.noRecent : t.connectionError;
+          return;
+        }
+        const date = new Intl.DateTimeFormat(this.locale, {dateStyle: "medium", timeZone: "UTC"});
+        content.innerHTML = `<ul class="payment-list">${transactions.map((tx) => {
+          const details = [date.format(new Date(tx.date)), tx.account].filter(Boolean).join(" · ");
+          return `<li><span>${escape(tx.payee)}<small>${escape(details)}</small></span>
+            <strong>${escape(this.money.format(tx.cents / 100))}</strong></li>`;
+        }).join("")}</ul>`;
+      } catch {
+        content.textContent = t.connectionError;
+      }
     } catch {
       error.textContent = t.connectionError;
       error.hidden = false;

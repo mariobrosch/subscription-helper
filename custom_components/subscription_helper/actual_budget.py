@@ -52,26 +52,33 @@ def read_budget(settings, today):
             data_dir=directory,
             cert=settings.get("cert"),
         ) as actual:
-            expenses = get_transactions(
+            transactions = get_transactions(
                 actual.session,
                 start_date=today - timedelta(days=365),
                 end_date=today + timedelta(days=1),
                 transfer=False,
             )
-            rows = {
-                tx.id: {
-                    "id": tx.id,
+            booked = [
+                tx for tx in transactions
+                if tx.amount is not None and not (tx.pending or tx.starting_balance_flag)
+            ]
+
+            def describe(tx):
+                return {
                     "date": tx.get_date().isoformat(),
-                    "cents": -tx.amount,
                     "payee": (tx.payee.name if tx.payee else tx.imported_description) or "",
                     "account": tx.account.name if tx.account else "",
                 }
-                for tx in expenses
-                if tx.amount is not None and tx.amount < 0
-                and not (tx.pending or tx.starting_balance_flag)
-            }
 
-            return rows, read_schedules(actual.session, today)
+            rows = {
+                tx.id: {**describe(tx), "id": tx.id, "cents": -tx.amount}
+                for tx in booked if tx.amount < 0
+            }
+            latest = sorted(
+                booked, key=lambda tx: (tx.get_date(), tx.sort_order or 0), reverse=True
+            )[:5]
+            recent = [{**describe(tx), "cents": tx.amount} for tx in latest]
+            return rows, recent, read_schedules(actual.session, today)
 
 
 class ActualPayments:
@@ -85,6 +92,7 @@ class ActualPayments:
         self.ignored = set()
         self.unlinked = set()
         self.expenses = {}
+        self.recent = []
         self.scheduled = {}
         self.last_fetch = None
         self.last_sync = None
@@ -138,8 +146,9 @@ class ActualPayments:
             "cert": False if data.get("skip_validate_cert") or cert.upper() == "SKIP" else cert or None,
         }, entry.modified_at
 
-    def record_fetch(self, expenses, scheduled, revision):
+    def record_fetch(self, expenses, recent, scheduled, revision):
         self.expenses = expenses
+        self.recent = recent
         self.scheduled = scheduled
         self.source_revision = revision
         self.last_fetch = monotonic()
@@ -148,9 +157,9 @@ class ActualPayments:
     async def configure(self, settings):
         async with self.lock:
             resolved, revision = self.resolve_settings(settings)
-            expenses, scheduled = await self.read(resolved)
+            expenses, recent, scheduled = await self.read(resolved)
             await self.save(settings, self.links)
-            self.record_fetch(expenses, scheduled, revision)
+            self.record_fetch(expenses, recent, scheduled, revision)
 
     async def fetch(self, force=False):
         if not self.settings:
@@ -159,8 +168,8 @@ class ActualPayments:
             settings, revision = self.resolve_settings(self.settings)
             if (force or self.last_fetch is None or revision != self.source_revision
                     or monotonic() - self.last_fetch >= 300):
-                expenses, scheduled = await self.read(settings)
-                self.record_fetch(expenses, scheduled, revision)
+                expenses, recent, scheduled = await self.read(settings)
+                self.record_fetch(expenses, recent, scheduled, revision)
         except Exception:
             self.expenses = {}
             self.scheduled = {}
@@ -222,6 +231,17 @@ class ActualPayments:
                     for entry in self.actual_entries()
                 ],
             })
+
+        @websocket_api.websocket_command({vol.Required("type"): prefix + "recent"})
+        @websocket_api.require_admin
+        @websocket_api.async_response
+        async def recent(hass, connection, msg):
+            async with self.lock:
+                state = await self.fetch()
+                connection.send_result(msg["id"], {
+                    "state": state,
+                    "transactions": self.recent if state == "ready" else [],
+                })
 
         @websocket_api.websocket_command({
             vol.Required("type"): prefix + "configure",
@@ -447,6 +467,6 @@ class ActualPayments:
                 await self.save(self.settings, self.links, unlinked=self.unlinked | {tx_id})
             connection.send_result(msg["id"])
 
-        for command in (settings, configure, configure_entry, transactions, list_suggestions,
+        for command in (settings, recent, configure, configure_entry, transactions, list_suggestions,
                         link, add_subscription, ignore_recurrence, import_schedule, ignore_payment):
             websocket_api.async_register_command(self.hass, command)

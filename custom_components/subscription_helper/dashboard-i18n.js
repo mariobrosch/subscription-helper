@@ -1,5 +1,7 @@
 const english = {
   "actual": {
+    "recent": "Latest 5 transactions",
+    "noRecent": "No transactions found.",
     "lastSync": "Last sync",
     "emptySuggestions": "Nothing to review.",
     "scheduled": "Scheduled payments in Actual Budget",
@@ -108,6 +110,8 @@ const english = {
 
 const dutch = {
   "actual": {
+    "recent": "Laatste 5 transacties",
+    "noRecent": "Geen transacties gevonden.",
     "lastSync": "Laatste sync",
     "emptySuggestions": "Geen voorstellen of geplande betalingen.",
     "scheduled": "Geplande betalingen in Actual Budget",
